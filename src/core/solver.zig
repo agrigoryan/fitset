@@ -3,13 +3,19 @@ const md = @import("model.zig");
 const st = @import("storage.zig");
 const Rng = @import("rng.zig").Rng;
 pub const State = enum(u32) { running, stable, solved, unsat, attempt_failed, limit_reached, resource_limit, cancelled, internal_error };
-pub const Phase = enum { init_cards, init_domains, clear_queue, seed_queue, next_task, arc_value, arc_support, schedule, select, validate_values, validate_binary, tie_draw, value_sum, random_high, random_low, value_pick, decision, apply_decision, restore, restrict_start, restrict_scan, restrict_apply };
+pub const Phase = enum { init_cards, init_domains, clear_queue, seed_queue, next_task, arc_value, arc_support, schedule, select, validate_values, validate_binary, tie_draw, value_sum, random_high, random_low, value_pick, decision, apply_decision, restore, restrict_start, restrict_scan, restrict_apply, count_scan, count_prune_scan, count_apply, validate_count };
 pub const Solver = struct {
     model: *const md.Model,
     options: st.Options,
     memory: st.Storage,
     state: State = .running,
     phase: Phase = .init_cards,
+    count_index: usize = 0,
+    count_min: u32 = 0,
+    count_max: u32 = 0,
+    count_inside: bool = false,
+    count_outside: bool = false,
+    count_mode: u32 = 0,
     clear_next: Phase = .seed_queue,
     best_variable: u32 = 0,
     best_card: u32 = std.math.maxInt(u32),
@@ -138,6 +144,10 @@ pub const Solver = struct {
     fn tick(s: *Solver) void {
         const m = s.model;
         switch (s.phase) {
+            .count_scan, .count_prune_scan, .count_apply => if (@import("config").count) @import("count.zig").tick(s) else unreachable,
+            .validate_count => if (@import("config").count) @import("count.zig").validate(s) else {
+                s.state = .solved;
+            },
             .tie_draw, .value_sum, .random_high, .random_low, .value_pick, .decision, .apply_decision, .restore => @import("search.zig").tick(s),
             .restrict_start, .restrict_scan, .restrict_apply => @import("reset.zig").tick(s),
             .init_cards => {
@@ -196,6 +206,16 @@ pub const Solver = struct {
                 s.qhead = (s.qhead + 1) % s.memory.queue.len;
                 s.qlen -= 1;
                 s.memory.queued[s.active] = 0;
+                if (s.active >= m.binaries.items.len * 2) {
+                    s.count_index = 0;
+                    s.count_min = 0;
+                    s.count_max = 0;
+                    s.word = 0;
+                    s.count_inside = false;
+                    s.count_outside = false;
+                    s.phase = .count_scan;
+                    return;
+                }
                 const b = m.binaries.items[s.active / 2];
                 s.x = if (s.active % 2 == 0) b.x else b.y;
                 s.y = if (s.active % 2 == 0) b.y else b.x;
@@ -287,7 +307,10 @@ pub const Solver = struct {
             },
             .validate_binary => {
                 if (s.cursor == m.binaries.items.len) {
-                    s.state = .solved;
+                    s.cursor = 0;
+                    s.count_index = 0;
+                    s.count_min = 0;
+                    s.phase = .validate_count;
                     return;
                 }
                 const b = m.binaries.items[s.cursor];

@@ -48,3 +48,11 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Greedy failure and exhausted finite retries have separate non-UNSAT states; retry counters verified.
 - Ten Zig tests pass in Debug and ReleaseSafe; 300-model oracle suite remains passing. Native checkerboard example executes.
 - ReleaseSafe local wfc-small measurement: 34,136-byte stripped native host increment; 173,818-byte raw Wasm; 64,377-byte gzip estimate. Full-export shared artifact 92,576 bytes. See footprint.json for scope. Browser wrapper and final qualification remain later work.
+
+## M5
+
+- Optional count propagation and final validation implemented with resumable classification/pruning. Definite members are included in possible totals.
+- 250 mixed binary/count models x three quanta match exhaustive enumeration; fixtures include empty scopes/membership, impossible bounds and backtracking interactions.
+- Count scheduling regression retained: unchanged singleton domains must reach a fixed point rather than requeue forever.
+- WFC quota constructor compiles cell/variant membership into generic counts; exact two-of-four tile quota passes independent output validation.
+- Core-only build advertises capability 1 and rejects count posting with UNSUPPORTED_FEATURE. Count-enabled and core-only unit suites pass.

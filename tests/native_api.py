@@ -18,6 +18,7 @@ for name in ['builder_destroy','model_destroy','solver_destroy']: bind(name,[P],
 bind('add_universe',[P,U,C.POINTER(U),C.POINTER(U)])
 bind('add_variable',[P,U,C.POINTER(U),Q,U,C.POINTER(U)])
 bind('add_relation',[P,U,U,C.POINTER(Pair),Q,C.POINTER(U)])
+bind('add_count',[P,U,C.POINTER(U),Q,C.POINTER(U),Q,U,U]);
 bind('add_binary',[P,U,U,U]);bind('compile',[P,C.POINTER(P)])
 bind('options_default',[C.POINTER(Options)],None)
 bind('workspace_size',[P,C.POINTER(Options),C.POINTER(Q),C.POINTER(U)])
@@ -37,7 +38,7 @@ class Host:
         def free(_,p,n,a):
             assert self.live.pop(p)==(n,a);crt.free(p)
         self.allocate=ALLOC(alloc);self.release=FREE(free);self.cb=Allocator(None,self.allocate,self.release)
-    def build(self,sizes,domains,binaries,weights=None):
+    def build(self,sizes,domains,binaries,weights=None,counts=None):
         b=P();check(lib.fitset_builder_create(C.byref(self.cb),C.byref(b)))
         try:
             id=U()
@@ -45,11 +46,13 @@ class Host:
                 w=(U*n)(*weights[i]) if weights else None
                 check(lib.fitset_add_universe(b,n,w,C.byref(id)))
             for i,d in enumerate(domains):
-                check(lib.fitset_add_variable(b,i,(U*len(d))(*d),len(d),0,C.byref(id)))
+                check(lib.fitset_add_variable(b,0 if counts is not None else i,(U*len(d))(*d),len(d),0,C.byref(id)))
             for x,y,pairs in binaries:
                 rows=(Pair*len(pairs))(*(Pair(*p) for p in sorted(pairs)))
-                check(lib.fitset_add_relation(b,x,y,rows,len(pairs),C.byref(id)))
+                check(lib.fitset_add_relation(b,0 if counts is not None else x,0 if counts is not None else y,rows,len(pairs),C.byref(id)))
                 check(lib.fitset_add_binary(b,x,y,id.value))
+            for scope,members,lo,hi in counts or []:
+                check(lib.fitset_add_count(b,0,(U*len(scope))(*scope),len(scope),(U*len(members))(*sorted(members)),len(members),lo,hi))
             m=P();check(lib.fitset_compile(b,C.byref(m)));return m
         finally:lib.fitset_builder_destroy(b)
     def solve(self,m,n,quantum=257,mode=1,**changes):

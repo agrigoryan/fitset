@@ -31,3 +31,20 @@ test "reset pins, unpinning, cancellation, transactional failure and capacity" {
     while (s.state == .running) _ = s.step(257);
     try std.testing.expectEqual(sl.State.solved, s.state);
 }
+
+test "count fixed point does not requeue unchanged singleton domains" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var b = md.Model.init(std.testing.allocator);
+    defer b.deinit();
+    _ = try b.addUniverse(2, null);
+    _ = try b.addVariable(0, &.{1});
+    try b.addCount(0, &.{0}, &.{1}, 1, 1);
+    var m = try b.compile();
+    defer m.deinit();
+    const o = st.Options{ .work_limit = 1000 };
+    const buf = try std.testing.allocator.alignedAlloc(u8, .@"16", try sl.Solver.size(&m, o));
+    defer std.testing.allocator.free(buf);
+    const s = try sl.Solver.init(buf, &m, o);
+    while (s.state == .running) _ = s.step(1);
+    try std.testing.expectEqual(sl.State.solved, s.state);
+}

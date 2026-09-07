@@ -24,6 +24,8 @@ uint32_t fitset_add_universe(fitset_builder *, uint32_t values, const uint32_t *
 uint32_t fitset_add_variable(fitset_builder *, uint32_t universe, const uint32_t *values, uint64_t len, uint32_t full, uint32_t *id);
 uint32_t fitset_add_relation(fitset_builder *, uint32_t x_universe, uint32_t y_universe, const uint32_t (*pairs)[2], uint64_t len, uint32_t *id);
 uint32_t fitset_add_binary(fitset_builder *, uint32_t x, uint32_t y, uint32_t relation);
+uint32_t fitset_add_count(fitset_builder *, uint32_t universe, const uint32_t *scope, uint64_t scope_len,
+    const uint32_t *members, uint64_t member_len, uint32_t lo, uint32_t hi);
 uint32_t fitset_compile(fitset_builder *, fitset_model **);
 void fitset_model_destroy(fitset_model *);
 uint32_t fitset_model_variables(const fitset_model *);

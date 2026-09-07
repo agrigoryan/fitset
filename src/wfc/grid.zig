@@ -11,7 +11,18 @@ pub fn volume(g: Grid) !u32 {
     if (n == std.math.maxInt(u32)) return error.Overflow;
     return n;
 }
+pub const Quota = extern struct {
+    scope: ?[*]const u32,
+    scope_len: u64,
+    members: ?[*]const u32,
+    member_len: u64,
+    lo: u32,
+    hi: u32,
+};
 pub fn compile(a: std.mem.Allocator, variants: []const Variant, g: Grid, adjacency: []const Adjacency) !md.Model {
+    return compileWithQuotas(a, variants, g, adjacency, &.{});
+}
+pub fn compileWithQuotas(a: std.mem.Allocator, variants: []const Variant, g: Grid, adjacency: []const Adjacency, quotas: []const Quota) !md.Model {
     if (!@import("config").wfc) return error.UnsupportedFeature;
     const n = try volume(g);
     if (variants.len == 0 or variants.len >= std.math.maxInt(u32)) return error.InvalidArgument;
@@ -43,6 +54,12 @@ pub fn compile(a: std.mem.Allocator, variants: []const Variant, g: Grid, adjacen
             const neighbor = if (coord + 1 < sizes[axis]) i + strides[axis] else if (g.periodic & (@as(u32, 1) << @intCast(axis)) != 0) i - (sizes[axis] - 1) * strides[axis] else continue;
             try builder.addBinary(i, neighbor, relations[axis]);
         }
+    }
+    for (quotas) |q| {
+        if (q.scope_len > std.math.maxInt(usize) / 4 or q.member_len > std.math.maxInt(usize) / 4) return error.Overflow;
+        const scope = if (q.scope_len == 0) &.{} else (q.scope orelse return error.InvalidArgument)[0..@intCast(q.scope_len)];
+        const members = if (q.member_len == 0) &.{} else (q.members orelse return error.InvalidArgument)[0..@intCast(q.member_len)];
+        try builder.addCount(0, scope, members, q.lo, q.hi);
     }
     return builder.compile();
 }

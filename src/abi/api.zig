@@ -135,3 +135,13 @@ pub fn fitset_abi_version() callconv(.c) u32 {
 pub fn fitset_capabilities() callconv(.c) u32 {
     return 1 | (if (@import("config").wfc) @as(u32, 2) else 0) | (if (@import("config").count) @as(u32, 4) else 0);
 }
+
+pub fn fitset_add_count(h: ?*Handle, universe: u32, scope: ?[*]const u32, scope_len: u64, members: ?[*]const u32, member_len: u64, lo: u32, hi: u32) callconv(.c) u32 {
+    if (!@import("config").count) return status(error.UnsupportedFeature);
+    const p = h orelse return status(error.InvalidArgument);
+    if (p.compiled) return status(error.BadState);
+    const variables = slice(u32, scope, scope_len) catch |e| return status(e);
+    const values = slice(u32, members, member_len) catch |e| return status(e);
+    p.model.addCount(universe, variables, values, lo, hi) catch |e| return status(e);
+    return 0;
+}

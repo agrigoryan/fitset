@@ -109,10 +109,27 @@ pub const Model = struct {
         return @intCast(m.relations.items.len - 1);
     }
     pub fn addBinary(m: *Model, x: u32, y: u32, relation: u32) Error!void {
-        if (x >= m.variables.items.len or y >= m.variables.items.len or relation >= m.relations.items.len or m.binaries.items.len >= std.math.maxInt(u32) / 2) return error.InvalidArgument;
+        if (x >= m.variables.items.len or y >= m.variables.items.len or relation >= m.relations.items.len or m.tasks() > std.math.maxInt(u32) - 2) return error.InvalidArgument;
         const r = m.relations.items[relation];
         if (m.variables.items[x].universe != r.x or m.variables.items[y].universe != r.y) return error.InvalidArgument;
         try m.binaries.append(m.allocator, .{ .x = x, .y = y, .relation = relation });
+    }
+    pub fn addCount(m: *Model, universe: u32, scope: []const u32, members: []const u32, lo: u32, hi: u32) Error!void {
+        if (!@import("config").count) return error.UnsupportedFeature;
+        if (universe >= m.universes.items.len or lo > hi or scope.len > std.math.maxInt(u32) or m.tasks() >= std.math.maxInt(u32)) return error.InvalidArgument;
+        for (scope, 0..) |v, i| {
+            if (v >= m.variables.items.len or m.variables.items[v].universe != universe) return error.InvalidArgument;
+            for (scope[0..i]) |previous| if (previous == v) return error.InvalidArgument;
+        }
+        const n = m.universes.items[universe].size;
+        for (members) |v| if (v >= n) return error.InvalidArgument;
+        const variables = try m.allocator.dupe(u32, scope);
+        errdefer m.allocator.free(variables);
+        const bits = try m.allocator.alloc(u64, words(n));
+        errdefer m.allocator.free(bits);
+        @memset(bits, 0);
+        for (members) |v| bits[v / 64] |= mask(v);
+        try m.counts.append(m.allocator, .{ .scope = variables, .members = bits, .universe = universe, .lo = lo, .hi = hi });
     }
     pub fn compile(m: *const Model) Error!Model {
         return m.compileWithAllocator(m.allocator);
