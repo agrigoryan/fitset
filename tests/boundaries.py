@@ -42,7 +42,7 @@ alignment = U()
 for field, value in [
     ("abi_version", 2),
     ("mode", 3),
-    ("flags", 4),
+    ("flags", 0x80000000),
     ("reserved", 1),
     ("struct_size", 7),
 ]:

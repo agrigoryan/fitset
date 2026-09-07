@@ -53,6 +53,7 @@ try:
             python_tests = [
                 "boundaries",
                 "semantic",
+                "policies",
                 *profile_tests.get(profile, []),
                 "vectors",
             ]
@@ -61,7 +62,7 @@ try:
             ]
             commands += [
                 ["node", "tests/" + name + ".mjs"]
-                for name in ["wasm-smoke", "web", "cross-wasm"]
+                for name in ["wasm-smoke", "web", "cross-wasm", "policies"]
             ]
             for command in commands:
                 start = time.monotonic()

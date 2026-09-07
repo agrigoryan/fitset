@@ -103,6 +103,9 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/wasm.zig"),
         .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding }),
         .optimize = optimize,
+        // Shipping Wasm omits DWARF; retain it explicitly when debugging optimized builds.
+        .strip = b.option(bool, "wasm-strip", "Strip Wasm debug information") orelse
+            (optimize != .Debug),
     });
     wasm_module.addOptions("config", options);
     const wasm = b.addExecutable(.{

@@ -29,13 +29,16 @@ pub fn options(pointer: ?*const Options) !storage.Options {
         const len = @min(supplied.struct_size, @sizeOf(Options));
         @memcpy(std.mem.asBytes(&decoded)[0..len], @as([*]const u8, @ptrCast(supplied))[0..len]);
     }
-    if (decoded.flags & ~@as(u32, 3) != 0 or decoded.mode > 2 or decoded.reserved != 0) {
+    if (decoded.flags & ~@as(u32, 31) != 0 or decoded.mode > 2 or decoded.reserved != 0) {
         return error.InvalidArgument;
     }
     return .{
         .mode = @enumFromInt(decoded.mode),
         .random_ties = decoded.flags & 1 != 0,
         .weighted = decoded.flags & 2 != 0,
+        .variable_order = if (decoded.flags & 4 != 0) .dom_wdeg else .mrv,
+        .last_conflict = decoded.flags & 8 != 0,
+        .value_hints = decoded.flags & 16 != 0,
         .seed = decoded.seed,
         .work_limit = decoded.work_limit,
         .decision_limit = decoded.decision_limit,
@@ -63,6 +66,19 @@ pub const Metrics = extern struct {
 
 pub fn fitset_options_default(out: ?*Options) callconv(.c) void {
     if (out) |destination| destination.* = Options{};
+}
+
+/// Preparation operation; validates the complete hint map before replacing previous hints.
+pub fn fitset_set_hints(
+    pointer: ?*solver.Solver,
+    entries: ?[*]const @import("../core/selection.zig").Hint,
+    count: u64,
+) callconv(.c) u32 {
+    const instance = pointer orelse return api.status(error.InvalidArgument);
+    const Hint = @import("../core/selection.zig").Hint;
+    const hints = api.slice(Hint, entries, count) catch |err| return api.status(err);
+    instance.setHints(hints) catch |err| return api.status(err);
+    return 0;
 }
 
 /// Reports the caller-owned workspace required for this model and option set.

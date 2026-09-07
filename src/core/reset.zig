@@ -41,12 +41,14 @@ pub fn reset(solver: anytype, inputs: []const Input, seed: u64) !void {
     const memory = solver.memory;
     var options = solver.options;
     options.seed = seed;
+    const hints_set = solver.selection.hints_set;
     solver.* = .{
         .model = compiled,
         .memory = memory,
         .options = options,
         .rng = Rng.init(seed),
         .restriction_len = inputs.len,
+        .selection = .{ .hints_set = hints_set },
     };
 }
 
@@ -125,11 +127,13 @@ pub fn flat(solver: anytype, entries: []const Restriction, values: []const u32, 
     const memory = solver.memory;
     var options = solver.options;
     options.seed = seed;
+    const hints_set = solver.selection.hints_set;
     solver.* = .{
         .model = compiled,
         .memory = memory,
         .options = options,
         .rng = Rng.init(seed),
         .restriction_len = entries.len,
+        .selection = .{ .hints_set = hints_set },
     };
 }

@@ -44,6 +44,12 @@ class Metrics(C.Structure):
 
 
 Pair = U * 2
+
+
+class Hint(C.Structure):
+    _fields_ = [("variable", U), ("value", U)]
+
+
 library_paths = {
     "darwin": "zig-out/shared/lib/libfitset.dylib",
     "win32": "zig-out/shared/bin/fitset.dll",
@@ -80,6 +86,7 @@ bind("metrics", [P, C.POINTER(Metrics)])
 bind("read_values", [P, U, Q, C.POINTER(U), Q, C.POINTER(Q)])
 bind("read_domain", [P, U, C.POINTER(Q), Q, C.POINTER(Q)])
 bind("cancel", [P])
+bind("set_hints", [P, C.POINTER(Hint), Q])
 crt = C.CDLL("ucrtbase") if sys.platform == "win32" else C.CDLL(None)
 if sys.platform == "win32":
     crt._aligned_malloc.argtypes = [C.c_size_t, C.c_size_t]
@@ -183,7 +190,7 @@ class Host:
         finally:
             lib.fitset_builder_destroy(builder)
 
-    def solve(self, model, variable_count, quantum=257, mode=1, **changes):
+    def solve(self, model, variable_count, quantum=257, mode=1, hints=None, **changes):
         """Run to a terminal state while checking the work and allocation contracts."""
         options = Options()
         lib.fitset_options_default(C.byref(options))
@@ -205,6 +212,9 @@ class Host:
                     model, C.byref(options), workspace, size, C.byref(solver)
                 )
             )
+            if hints is not None:
+                entries = (Hint * len(hints))(*(Hint(*hint) for hint in hints))
+                check(lib.fitset_set_hints(solver, entries, len(entries)))
             metrics = Metrics()
             metrics.struct_size = C.sizeof(metrics)
             used = Q()

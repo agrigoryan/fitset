@@ -1,0 +1,84 @@
+const std = @import("std");
+const Model = @import("model.zig").Model;
+const Solver = @import("solver.zig").Solver;
+const Options = @import("storage.zig").Options;
+
+fn untilDecision(solver: *Solver) !void {
+    var steps: usize = 0;
+    while (solver.state == .running and solver.phase != .decision) : (steps += 1) {
+        try std.testing.expect(steps < 100000);
+        _ = solver.step(1);
+    }
+    try std.testing.expectEqual(.decision, solver.phase);
+}
+
+test "weighted degree uses active constraints once and last conflict overrides it" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..4) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(1, 2, 0);
+    try builder.addBinary(1, 3, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .variable_order = .dom_wdeg, .last_conflict = true, .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{.{ .variable = 1, .value = 1 }});
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 1), solver.best_variable);
+    try std.testing.expectEqual(@as(u64, 3), solver.selection.best_degree);
+    try std.testing.expectEqual(@as(u32, 1), solver.value);
+
+    // Failed input must preserve the entire hint map, including the old preferred value.
+    try std.testing.expectError(error.InvalidArgument, solver.setHints(&.{
+        .{ .variable = 1, .value = 0 }, .{ .variable = 9, .value = 1 },
+    }));
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.hints[1]);
+    try std.testing.expectError(error.InvalidArgument, solver.setHints(&.{
+        .{ .variable = 1, .value = 0 }, .{ .variable = 1, .value = 1 },
+    }));
+
+    try solver.reset(&.{}, 42);
+    try std.testing.expect(solver.selection.hints_set);
+    solver.selection.last_conflict = 3;
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 3), solver.best_variable);
+    try solver.setHints(&.{});
+    try std.testing.expectEqual(std.math.maxInt(u32), solver.memory.hints[1]);
+}
+
+test "failed hints remain advisory and failures update persistent history" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(0, 2, 1);
+    try builder.addBinary(1, 2, 2);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .variable_order = .dom_wdeg, .last_conflict = true, .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{.{ .variable = 0, .value = 0 }});
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(.solved, solver.state);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+    try std.testing.expect(solver.failures > 0);
+    try std.testing.expectEqual(@as(?u32, 0), solver.selection.last_conflict);
+    var sum: u64 = 0;
+    for (solver.memory.constraint_weights) |weight| sum += weight;
+    try std.testing.expect(sum > 3);
+    try solver.reset(&.{}, 42);
+    try std.testing.expectEqual(@as(?u32, null), solver.selection.last_conflict);
+    try untilDecision(solver);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 1, 1 }, solver.memory.constraint_weights);
+}

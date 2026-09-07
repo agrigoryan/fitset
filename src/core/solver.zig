@@ -44,6 +44,9 @@ pub const Phase = enum {
     count_prune_scan,
     count_apply,
     validate_count,
+    init_weights,
+    select_degree,
+    select_scope,
 };
 
 /// Borrows an immutable compiled model and a caller-owned workspace. Every cursor
@@ -54,6 +57,7 @@ pub const Solver = struct {
     memory: storage.Storage,
     state: State = .running,
     phase: Phase = .init_cards,
+    selection: @import("selection.zig").State = .{},
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
@@ -154,6 +158,11 @@ pub const Solver = struct {
         return @import("reset.zig").reset(self, inputs, seed);
     }
 
+    /// Replaces advisory values without restricting domains. Hints survive reset.
+    pub fn setHints(self: *Solver, hints: []const @import("selection.zig").Hint) !void {
+        return @import("selection.zig").setHints(self, hints);
+    }
+
     /// Call between steps on the owning thread. Reset is required to run again.
     pub fn cancel(self: *Solver) void {
         if (self.state == .running) self.state = .cancelled;
@@ -205,6 +214,7 @@ pub const Solver = struct {
 
     /// Internal propagator hook: backtrack, restart a greedy attempt, or report root UNSAT.
     pub fn contradiction(self: *Solver) void {
+        @import("selection.zig").failure(self);
         if (self.frame_len == 0) {
             self.state = .unsat;
             return;
@@ -230,9 +240,13 @@ pub const Solver = struct {
         self.clear_next = .restore;
         self.phase = .clear_queue;
     }
+
     fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
+            .select, .select_degree, .select_scope, .init_weights => {
+                @import("selection.zig").tick(self);
+            },
             .count_scan, .count_prune_scan, .count_apply => {
                 if (@import("config").count) {
                     @import("count.zig").tick(self);
@@ -281,6 +295,9 @@ pub const Solver = struct {
                 } else {
                     self.cursor = 0;
                     self.phase = .restrict_start;
+                    if (self.memory.constraint_weights.len > 0 and !self.selection.weights_ready) {
+                        self.phase = .init_weights;
+                    }
                 }
             },
             .clear_queue => {
@@ -374,39 +391,6 @@ pub const Solver = struct {
                     self.cursor += 1;
                 } else {
                     self.phase = self.resume_phase;
-                }
-            },
-            .select => {
-                if (self.cursor < compiled.variables.items.len) {
-                    const cardinality = self.memory.cardinalities[self.cursor];
-                    self.cursor += 1;
-                    if (cardinality == 0) {
-                        self.contradiction();
-                        return;
-                    }
-                    if (cardinality != 1) {
-                        self.all_assigned = false;
-                        if (cardinality < self.best_card) {
-                            self.best_card = cardinality;
-                            self.best_variable = @intCast(self.cursor - 1);
-                            self.tie_count = 1;
-                        } else if (cardinality == self.best_card) {
-                            self.tie_count += 1;
-                            if (self.options.random_ties) self.phase = .tie_draw;
-                        }
-                    }
-                } else if (!self.all_assigned) {
-                    if (self.options.mode == .propagate) {
-                        self.state = .stable;
-                    } else {
-                        self.value = 0;
-                        self.weight_sum = 0;
-                        self.phase = .value_sum;
-                    }
-                } else {
-                    self.variable = 0;
-                    self.word = 0;
-                    self.phase = .validate_values;
                 }
             },
             .validate_values => {

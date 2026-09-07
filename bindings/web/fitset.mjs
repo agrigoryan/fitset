@@ -351,6 +351,17 @@ export class Fitset {
   /** The model remains borrowed until this solver is disposed. */
   createSolver(model, options = {}) {
     const record = this.#model(model);
+    let flags = u32(options.flags ?? 0);
+    if (options.variableOrder !== undefined) {
+      if (!["mrv", "dom/wdeg"].includes(options.variableOrder)) {
+        throw new RangeError("Unknown variable order");
+      }
+      flags = (flags & ~4) | (options.variableOrder === "dom/wdeg" ? 4 : 0);
+    }
+    if (options.lastConflict !== undefined) {
+      flags = (flags & ~8) | (options.lastConflict ? 8 : 0);
+    }
+    if (options.valueHints || options.hints !== undefined) flags |= 16;
     return this.#scope((allocate) => {
       const optionsPointer = allocate(64);
       const out = allocate(4);
@@ -360,7 +371,6 @@ export class Fitset {
       // Version-1 C ABI offsets; constructor and native layout tests check this contract.
       for (const [key, offset] of Object.entries({
         mode: 8,
-        flags: 12,
         trailCapacity: 40,
         frameCapacity: 44,
         restarts: 48,
@@ -371,6 +381,7 @@ export class Fitset {
           view.setUint32(optionsPointer + offset, u32(options[key]), true);
         }
       }
+      view.setUint32(optionsPointer + 12, flags, true);
       for (const [key, offset] of Object.entries({
         seed: 16,
         workLimit: 24,
@@ -394,7 +405,33 @@ export class Fitset {
         model,
       });
       record.solvers.add(handle);
+      try {
+        if (options.hints !== undefined) this.setHints(handle, options.hints);
+      } catch (error) {
+        if (!this.#closed) this.disposeSolver(handle);
+        throw error;
+      }
       return handle;
+    });
+  }
+
+  /** Copies a replacement hint map. Hints guide choices without pinning variables. */
+  setHints(solver, hints) {
+    const record = this.#solver(solver);
+    return this.#scope((allocate) => {
+      const pointer = allocate(hints.length * 8);
+      const view = this.#view();
+      hints.forEach((hint, index) => {
+        view.setUint32(pointer + index * 8, u32(hint.variable), true);
+        view.setUint32(pointer + index * 8 + 4, u32(hint.value), true);
+      });
+      check(
+        this.#exports.fitset_set_hints(
+          record.pointer,
+          pointer,
+          BigInt(hints.length),
+        ),
+      );
     });
   }
 

@@ -31,6 +31,21 @@ Limit reasons are `NONE`, `WORK`, `DECISIONS`, `RESTARTS`, `TRAIL`, `FRAMES`. Li
 
 `FITSET_RANDOM_TIES` randomizes MRV ties. `FITSET_WEIGHTED` chooses values using positive integer weights and exact bounded integer draws. Complete mode still explores complementary branches; weights do not exclude low-weight values. This does not promise a particular distribution over completed maps.
 
+`FITSET_DOM_WDEG` selects the smallest domain/weighted-degree ratio instead of MRV. Constraint
+weights start at one and increase on propagation failure; only constraints with at least two
+unassigned variables contribute. Ties follow `FITSET_RANDOM_TIES`. `FITSET_LAST_CONFLICT` prefers
+the last failed branch's decision variable when it is still unassigned. These policies compose.
+Failure history survives backtracking and greedy retries, and is cleared by reset.
+
+`FITSET_VALUE_HINTS` reserves one u32 per variable. `fitset_set_hints` copies a replacement map of
+`{variable, value}` pairs; an empty map clears it. Variables must be unique and values must belong
+to their universe, but need not remain in the current domain. Invalid calls leave previous hints
+intact. A hint is tried before weighted/uniform selection only when still allowed; it never pins
+a variable or removes the complementary branch. Hints survive reset. The setter is synchronous
+preparation work, and must not overlap any call on the solver. Zig exposes `Solver.setHints`;
+JavaScript accepts `variableOrder`, `lastConflict`, `valueHints` and `hints` in `createSolver`, and
+offers `setHints` afterward. Supplying initial hints automatically reserves their storage.
+
 ## Preparation, reset and queries
 
 Model construction, WFC compilation, workspace allocation, reset input validation/copy, output copying and destruction are synchronous preparation/host operations. Use workers/loading paths for large inputs. Step includes resumable domain initialization, root restrictions, queue work, propagation, selection, restoration/restarts and final validation.

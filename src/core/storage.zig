@@ -10,6 +10,9 @@ pub const Options = struct {
     } = .complete,
     random_ties: bool = false,
     weighted: bool = false,
+    variable_order: enum { mrv, dom_wdeg } = .mrv,
+    last_conflict: bool = false,
+    value_hints: bool = false,
     seed: u64 = 42,
     work_limit: u64 = 0,
     decision_limit: u64 = 0,
@@ -53,6 +56,8 @@ pub const Storage = struct {
     frames: []Frame,
     restrictions: []Restriction,
     values: []u32,
+    constraint_weights: []u32,
+    hints: []u32,
 
     pub fn layout(workspace: *Layout, model: *const Model, options: Options) !Storage {
         return .{
@@ -65,6 +70,14 @@ pub const Storage = struct {
             .frames = try workspace.take(Frame, options.frame_capacity),
             .restrictions = try workspace.take(Restriction, options.restriction_capacity),
             .values = try workspace.take(u32, options.value_capacity),
+            .constraint_weights = try workspace.take(
+                u32,
+                if (options.variable_order == .dom_wdeg)
+                    model.binaries.items.len + model.counts.items.len
+                else
+                    0,
+            ),
+            .hints = try workspace.take(u32, if (options.value_hints) model.variables.items.len else 0),
         };
     }
 };

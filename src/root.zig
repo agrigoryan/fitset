@@ -17,6 +17,7 @@ test {
     _ = wfc;
     _ = tiles;
     _ = @import("core/lifecycle_test.zig");
+    _ = @import("core/selection_test.zig");
     _ = solver;
     _ = model;
     _ = storage;

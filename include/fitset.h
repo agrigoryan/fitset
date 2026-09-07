@@ -131,7 +131,13 @@ enum {
     FITSET_GREEDY = 2,
 };
 
-enum { FITSET_RANDOM_TIES = 1, FITSET_WEIGHTED = 2 };
+enum {
+    FITSET_RANDOM_TIES = 1,
+    FITSET_WEIGHTED = 2,
+    FITSET_DOM_WDEG = 4,
+    FITSET_LAST_CONFLICT = 8,
+    FITSET_VALUE_HINTS = 16,
+};
 
 enum {
     FITSET_RUNNING = 0,
@@ -176,6 +182,17 @@ FITSET_API uint32_t FITSET_CALL fitset_step(
     fitset_solver *solver, uint64_t quantum, uint64_t *consumed);
 
 FITSET_API uint32_t FITSET_CALL fitset_cancel(fitset_solver *solver);
+
+typedef struct fitset_hint {
+    uint32_t variable;
+    uint32_t value;
+} fitset_hint;
+
+/* Requires FITSET_VALUE_HINTS. Replaces all advisory values; count=0 clears them.
+ * Inputs are copied, must not alias workspace; invalid input leaves prior hints intact.
+ * Hints survive reset and never restrict domains. Call between steps on the owning thread. */
+FITSET_API uint32_t FITSET_CALL fitset_set_hints(
+    fitset_solver *solver, const fitset_hint *hints, uint64_t count);
 
 typedef struct fitset_restriction {
     uint32_t variable;

@@ -1,0 +1,177 @@
+//! Resumable variable selection and advisory value preferences.
+
+const std = @import("std");
+
+pub const Hint = extern struct {
+    variable: u32,
+    value: u32,
+};
+
+pub const State = struct {
+    weights_ready: bool = false,
+    hints_set: bool = false,
+    last_conflict: ?u32 = null,
+    best_degree: u64 = 1,
+    degree: u64 = 0,
+    incidence: usize = 0,
+    scope_index: usize = 0,
+    unassigned: u32 = 0,
+};
+
+/// Preparation operation: validates before replacing the map. Inputs must not alias workspace.
+pub fn setHints(solver: anytype, hints: []const Hint) !void {
+    if (!solver.options.value_hints) return error.UnsupportedFeature;
+    for (hints, 0..) |hint, index| {
+        if (hint.variable >= solver.model.variables.items.len) return error.InvalidArgument;
+        const variable = solver.model.variables.items[hint.variable];
+        if (hint.value >= solver.model.universes.items[variable.universe].size) {
+            return error.InvalidArgument;
+        }
+        for (hints[0..index]) |prior| {
+            if (prior.variable == hint.variable) return error.InvalidArgument;
+        }
+    }
+    @memset(solver.memory.hints, std.math.maxInt(u32));
+    for (hints) |hint| solver.memory.hints[hint.variable] = hint.value;
+    solver.selection.hints_set = true;
+}
+
+/// Record only propagator failures; a stale active task must never receive decision blame.
+pub fn failure(solver: anytype) void {
+    if (solver.options.last_conflict and solver.frame_len > 0) {
+        solver.selection.last_conflict = solver.memory.frames[solver.frame_len - 1].variable;
+    }
+    if (solver.memory.constraint_weights.len == 0) return;
+    const binaries = solver.model.binaries.items.len;
+    const constraint: usize = switch (solver.phase) {
+        .arc_support => solver.active / 2,
+        .count_scan, .count_prune_scan, .count_apply => solver.active - binaries,
+        else => return,
+    };
+    solver.memory.constraint_weights[constraint] +|= 1;
+}
+
+fn score(solver: anytype) void {
+    const cardinality = solver.memory.cardinalities[solver.cursor - 1];
+    const degree = @max(1, solver.selection.degree);
+    // Products can exceed u64 even though each degree sum fits in u64.
+    const candidate = @as(u128, cardinality) * solver.selection.best_degree;
+    const best = @as(u128, solver.best_card) * degree;
+    if (solver.tie_count == 0 or candidate < best) {
+        solver.best_card = cardinality;
+        solver.selection.best_degree = degree;
+        solver.best_variable = @intCast(solver.cursor - 1);
+        solver.tie_count = 1;
+    } else if (candidate == best) {
+        solver.tie_count += 1;
+        if (solver.options.random_ties) solver.phase = .tie_draw;
+    }
+}
+
+fn finish(solver: anytype) void {
+    if (solver.all_assigned) {
+        solver.variable = 0;
+        solver.word = 0;
+        solver.phase = .validate_values;
+    } else if (solver.options.mode == .propagate) {
+        solver.state = .stable;
+    } else {
+        if (solver.options.last_conflict) {
+            if (solver.selection.last_conflict) |variable| {
+                if (solver.memory.cardinalities[variable] > 1) solver.best_variable = variable;
+            }
+        }
+        solver.value = 0;
+        solver.weight_sum = 0;
+        solver.phase = .value_sum;
+        if (solver.selection.hints_set) {
+            const hint = solver.memory.hints[solver.best_variable];
+            const variable = solver.model.variables.items[solver.best_variable];
+            if (hint != std.math.maxInt(u32) and
+                @import("model.zig").has(solver.memory.domains[variable.offset..][0..variable.words], hint))
+            {
+                solver.value = hint;
+                solver.phase = .decision;
+            }
+        }
+    }
+}
+
+pub fn tick(solver: anytype) void {
+    switch (solver.phase) {
+        .init_weights => {
+            if (solver.cursor < solver.memory.constraint_weights.len) {
+                solver.memory.constraint_weights[solver.cursor] = 1;
+                solver.cursor += 1;
+            } else {
+                solver.selection.weights_ready = true;
+                solver.cursor = 0;
+                solver.phase = .restrict_start;
+            }
+        },
+        .select => {
+            if (solver.cursor == solver.model.variables.items.len) {
+                finish(solver);
+                return;
+            }
+            const cardinality = solver.memory.cardinalities[solver.cursor];
+            solver.cursor += 1;
+            if (cardinality == 0) {
+                solver.contradiction();
+                return;
+            }
+            if (cardinality == 1) return;
+            solver.all_assigned = false;
+            if (solver.options.variable_order == .dom_wdeg) {
+                solver.selection.degree = 0;
+                solver.selection.incidence = solver.model.offsets[solver.cursor - 1];
+                solver.phase = .select_degree;
+            } else {
+                // Preserve the original MRV traversal and random draw sequence.
+                solver.selection.degree = 1;
+                solver.selection.best_degree = 1;
+                score(solver);
+            }
+        },
+        .select_degree => {
+            if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
+                solver.phase = .select;
+                score(solver);
+                return;
+            }
+            const task = solver.model.incidence[solver.selection.incidence];
+            const binaries = solver.model.binaries.items.len;
+            if (task < binaries * 2) {
+                solver.selection.incidence += 1;
+                if (task % 2 != 0) return;
+                const binary = solver.model.binaries.items[task / 2];
+                if (binary.x != binary.y and solver.memory.cardinalities[binary.x] > 1 and
+                    solver.memory.cardinalities[binary.y] > 1)
+                {
+                    solver.selection.degree += solver.memory.constraint_weights[task / 2];
+                }
+            } else {
+                solver.selection.scope_index = 0;
+                solver.selection.unassigned = 0;
+                solver.phase = .select_scope;
+            }
+        },
+        .select_scope => {
+            const task = solver.model.incidence[solver.selection.incidence];
+            const binaries = solver.model.binaries.items.len;
+            const count = solver.model.counts.items[task - binaries * 2];
+            if (solver.selection.scope_index < count.scope.len and solver.selection.unassigned < 2) {
+                const variable = count.scope[solver.selection.scope_index];
+                if (solver.memory.cardinalities[variable] > 1) solver.selection.unassigned += 1;
+                solver.selection.scope_index += 1;
+            } else {
+                if (solver.selection.unassigned >= 2) {
+                    solver.selection.degree += solver.memory.constraint_weights[task - binaries];
+                }
+                solver.selection.incidence += 1;
+                solver.phase = .select_degree;
+            }
+        },
+        else => unreachable,
+    }
+}

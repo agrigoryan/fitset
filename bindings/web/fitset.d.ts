@@ -10,6 +10,11 @@ export interface Options {
   /** Propagation only, complete search, or greedy generation. */
   mode?: 0 | 1 | 2;
   flags?: number;
+  variableOrder?: "mrv" | "dom/wdeg";
+  lastConflict?: boolean;
+  /** Reserves a hint map; supplying hints also enables it. */
+  valueHints?: boolean;
+  hints?: { variable: number; value: number }[];
   seed?: number | bigint;
   workLimit?: number | bigint;
   decisionLimit?: number | bigint;
@@ -100,6 +105,9 @@ export class Fitset {
   ): Metrics & { consumed: bigint };
 
   metrics(solver: Solver): Metrics;
+
+  /** Replaces advisory values; requires hint storage reserved at creation. */
+  setHints(solver: Solver, hints: { variable: number; value: number }[]): void;
 
   /** Copies the completed assignment; requires SOLVED. */
   values(solver: Solver): Uint32Array;
