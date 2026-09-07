@@ -172,6 +172,75 @@ test "undo invalidates AC4 and cached supports remain safe after failed hints" {
     }
 }
 
+test "AC4 skips absent counters and rebuilds restored values after a failed hint" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(0, 2, 1);
+    try builder.addBinary(1, 2, 2);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .propagation = .ac4, .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{.{ .variable = 0, .value = 0 }});
+    var skipped_absent = false;
+    var checked_restored = false;
+    while (solver.state == .running) {
+        try std.testing.expect(solver.work < 1000000);
+        if (solver.phase == .ac4_reverse and solver.propagation.reverse_word == 0) {
+            const binary = compiled.binaries.items[solver.active / 2];
+            const relation = compiled.relations.items[binary.relation];
+            const reverse = if (solver.active % 2 == 0) relation.reverse else relation.forward;
+            const allowed = reverse[solver.propagation.removed_value];
+            const live = solver.memory.domains[compiled.variables.items[solver.x].offset];
+            if (allowed & ~live != 0) skipped_absent = true;
+            _ = solver.step(1);
+            try std.testing.expectEqual(.ac4_decrement, solver.phase);
+            try std.testing.expectEqual(@as(u64, 0), solver.propagation.support_bits & ~live);
+            continue;
+        }
+        if (solver.phase == .ac4_prune and solver.value == 0) {
+            // Counters must be exact for every live value before pruning, including
+            // values resurrected by undo. Absent counters are intentionally ignored.
+            const binary = compiled.binaries.items[solver.active / 2];
+            const relation = compiled.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
+            const source = solver.memory.domains[compiled.variables.items[solver.x].offset];
+            const target = solver.memory.domains[compiled.variables.items[solver.y].offset];
+            const arc = solver.memory.propagation.arcs[solver.active];
+            try std.testing.expectEqual(solver.propagation.generation, arc.generation);
+            for (0..2) |value| {
+                if (source & (@as(u64, 1) << @intCast(value)) == 0) continue;
+                try std.testing.expectEqual(@as(u32, @popCount(rows[value] & target)), solver.memory.propagation.supports[arc.offset + value]);
+                if (solver.propagation.generation > 1 and solver.x == 0 and value == 1)
+                    checked_restored = true;
+            }
+        }
+        _ = solver.step(1);
+    }
+    try std.testing.expect(skipped_absent);
+    try std.testing.expect(checked_restored);
+    try std.testing.expect(solver.failures > 0);
+    try std.testing.expectEqual(.solved, solver.state);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+    const work = solver.work;
+    for ([_]u64{ 7, 4096 }) |quantum| {
+        try solver.reset(&.{}, 42);
+        try finish(solver, quantum);
+        try std.testing.expectEqual(.solved, solver.state);
+        try std.testing.expectEqual(work, solver.work);
+        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+    }
+}
+
 test "every observed propagation phase can be cancelled and reset without stale support state" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

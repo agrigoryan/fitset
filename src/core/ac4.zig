@@ -42,7 +42,7 @@ pub fn tick(solver: anytype) void {
                 state.support_checks += 1;
                 solver.word += 1;
             } else {
-                // Count even currently absent source values: undo invalidates all counters.
+                // Rebuild the full row; later updates need only keep live values exact.
                 memory.supports[arc.offset + solver.value] = state.total;
                 solver.value += 1;
                 solver.word = 0;
@@ -81,7 +81,9 @@ pub fn tick(solver: anytype) void {
             } else {
                 // The inverse relation is the shared reverse-support index.
                 const row_offset = state.removed_value * source.words;
-                state.support_bits = reverse[row_offset + state.reverse_word];
+                // Absent values stay absent until undo starts a new counter generation.
+                state.support_bits = reverse[row_offset + state.reverse_word] &
+                    solver.memory.domains[source.offset + state.reverse_word];
                 state.support_word = state.reverse_word;
                 state.reverse_word += 1;
                 solver.phase = .ac4_decrement;
