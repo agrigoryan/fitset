@@ -48,7 +48,6 @@ pub const Solver = struct {
         return l.offset;
     }
     pub fn init(buffer: []align(16) u8, m: *const md.Model, o: st.Options) !*Solver {
-        if (o.mode == .greedy) return error.UnsupportedFeature;
         if (buffer.len < try size(m, o)) return error.BufferTooSmall;
         var l = st.Layout{ .buffer = buffer };
         const self = &(try l.take(Solver, 1))[0];
@@ -92,7 +91,7 @@ pub const Solver = struct {
     pub fn change(s: *Solver, v: u32, w: usize, bits: u64) bool {
         const old = s.memory.domains[w];
         if (old == bits) return true;
-        if (s.frame_len > 0) {
+        if (s.frame_len > 0 and s.options.mode == .complete) {
             if (s.trail_len == s.memory.trail.len) {
                 s.state = .resource_limit;
                 s.limit_reason = 4;
@@ -116,6 +115,22 @@ pub const Solver = struct {
             return;
         }
         s.failures += 1;
+        if (s.options.mode == .greedy) {
+            if (s.restarts == s.options.restarts) {
+                s.state = if (s.options.restarts == 0) .attempt_failed else .limit_reached;
+                s.limit_reason = 3;
+                return;
+            }
+            s.restarts += 1;
+            s.frame_len = 0;
+            s.trail_len = 0;
+            s.cursor = 0;
+            s.variable = 0;
+            s.domains_ready = false;
+            s.clear_next = .seed_queue;
+            s.phase = .init_cards;
+            return;
+        }
         s.cursor = 0;
         s.clear_next = .restore;
         s.phase = .clear_queue;

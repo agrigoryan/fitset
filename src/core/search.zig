@@ -57,6 +57,7 @@ pub fn tick(s: anytype) void {
                 s.limit_reason = 2;
                 return;
             }
+            if (s.options.mode == .greedy) s.frame_len = 0;
             if (s.frame_len == s.memory.frames.len) {
                 s.state = .resource_limit;
                 s.limit_reason = 5;

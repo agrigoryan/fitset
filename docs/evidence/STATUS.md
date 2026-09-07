@@ -40,3 +40,11 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Arc-consistent unsatisfiable odd cycle exercises actual backtracking. Trail/frame/work limits retain honest non-UNSAT statuses.
 - Reset pin/unpin/empty restriction, cancellation, zero quantum, duplicate-value normalization and transactional invalid-reset tests pass.
 - Eight Zig tests pass in Debug and ReleaseSafe; direct Wasm build and fixed-memory smoke pass. Full native-vs-Wasm solution-vector comparison follows with the usable M6 bridge.
+
+## M4
+
+- Authored 2D/3D topology, explicit variants, proper rotation validation/expansion, socket rules, positive weights and tile/rotation mapping implemented.
+- Independent Python validator checks all neighbors for 2D/3D and wrapped grids, including odd-cycle impossibility and one-cell self constraints; socket and explicit adjacency compilation agree.
+- Greedy failure and exhausted finite retries have separate non-UNSAT states; retry counters verified.
+- Ten Zig tests pass in Debug and ReleaseSafe; 300-model oracle suite remains passing. Native checkerboard example executes.
+- ReleaseSafe local wfc-small measurement: 34,136-byte stripped native host increment; 173,818-byte raw Wasm; 64,377-byte gzip estimate. Full-export shared artifact 92,576 bytes. See footprint.json for scope. Browser wrapper and final qualification remain later work.

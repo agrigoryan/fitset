@@ -1,0 +1,13 @@
+{
+  "platform": "macOS ARM64",
+  "zig": "0.16.0",
+  "optimization": "ReleaseSafe",
+  "profile": "wfc-small",
+  "empty_host_bytes": 16840,
+  "feature_host_bytes": 50976,
+  "native_increment_bytes": 34136,
+  "raw_wasm_bytes": 173818,
+  "gzip_wasm_bytes": 64377,
+  "full_export_shared_bytes": 92576,
+  "notes": "Local measurements only; JS/worker assets and runtime study follow in M6/M8."
+}

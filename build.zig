@@ -11,6 +11,7 @@ pub fn build(b: *std.Build) void {
     const linkage: std.builtin.LinkMode = if (b.option(bool, "shared", "Build shared library") orelse false) .dynamic else .static;
     const lib = b.addLibrary(.{ .name = "fitset", .root_module = module, .linkage = linkage });
     b.installFile("include/fitset.h", "include/fitset.h");
+    b.installFile("include/fitset_wfc.h", "include/fitset_wfc.h");
     if (@import("builtin").os.tag == .macos and target.result.os.tag.isDarwin() and linkage == .static) {
         const archive = b.addSystemCommand(&.{"python3"});
         archive.addFileArg(b.path("scripts/apple-archive.py"));

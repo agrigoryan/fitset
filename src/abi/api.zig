@@ -20,7 +20,8 @@ pub const Handle = struct {
     callbacks: Callbacks,
     model: md.Model,
     compiled: bool,
-    fn allocator(h: *Handle) std.mem.Allocator {
+    variants: []@import("../wfc/tiles.zig").Variant = &.{},
+    pub fn allocator(h: *Handle) std.mem.Allocator {
         return .{ .ptr = &h.callbacks, .vtable = &vtable };
     }
 };
@@ -44,7 +45,7 @@ fn resize(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) bool
 fn remap(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) ?[*]u8 {
     return null;
 }
-fn create(cb: Callbacks) !*Handle {
+pub fn create(cb: Callbacks) !*Handle {
     if (cb.allocate == null or cb.release == null) return error.InvalidArgument;
     const p = cb.allocate.?(cb.context, @sizeOf(Handle), @alignOf(Handle)) orelse return error.OutOfMemory;
     if (@intFromPtr(p) % @alignOf(Handle) != 0) {
@@ -55,10 +56,12 @@ fn create(cb: Callbacks) !*Handle {
     h.callbacks = cb;
     h.model = md.Model.init(h.allocator());
     h.compiled = false;
+    h.variants = &.{};
     return h;
 }
-fn destroy(h: *Handle) void {
+pub fn destroy(h: *Handle) void {
     const cb = h.callbacks;
+    h.allocator().free(h.variants);
     h.model.deinit();
     cb.release.?(cb.context, h, @sizeOf(Handle), @alignOf(Handle));
 }
