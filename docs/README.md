@@ -1,0 +1,21 @@
+# Fitset implementation documents
+
+The Zig design is authoritative. Read these documents in order:
+
+1. [Architectural TDD](./ARCHITECTURE.md): semantics, modules, memory, C ABI, WFC and native/WASM delivery.
+2. [Implementation plan](./IMPLEMENTATION-PLAN.md): milestones, feasibility probes and acceptance gates.
+3. [Validation specification](./VALIDATION.md): independent correctness, allocation, FFI, target and footprint checks.
+
+The initial toolchain baseline is Zig 0.16.0. Standard-library utilities are implementation choices; no particular container or allocator is mandated. Implementation begins with the plan's M0 contracts and platform probes.
+
+## Research background
+
+These reports preserve earlier evaluations and source citations. Their language choices, recommendations and historical status statements do not override the Zig TDD. Measurements concern the evaluated libraries, not an implemented Fitset library.
+
+- [WFC library proposal](./research/WFC-LIBRARY-PROPOSAL.md)
+- [Game adoption, modularity and artifact sizes](./research/GAMEDEV-ADOPTION-AND-SIZE-RESEARCH.md)
+- [Native/mobile/browser embedding](./research/SOLVER-EMBEDDING-RESEARCH.md)
+- [Model Synthesis](./research/MODEL-SYNTHESIS-RESEARCH.md)
+- [General CSP research](./research/CSP-RESEARCH.md)
+
+Documents copied from the CSP research workspace; active design titles and relative links adapted for Fitset. The source documents remain unchanged.
