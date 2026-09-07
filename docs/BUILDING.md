@@ -21,7 +21,7 @@ policy. `-Dadvanced-propagation=false` excludes both advanced engines and clears
 bits. Release Wasm strips debug information by default; use `-Dwasm-strip=false` to retain DWARF
 when debugging optimized builds. Debug builds retain it by default.
 
-Native artifacts install into `zig-out/lib` and headers into `zig-out/include`. Link one Fitset artifact per host; models created by one library instance belong to that instance. Source packages require the pinned compiler; prebuilt native consumers do not. On Apple hosts, static archives are repacked with Apple libtool via Python 3 because current Apple linkers reject Zig's archive-member alignment. Public checks and C exports are the same in every mode.
+Native artifacts install into `zig-out/lib` and headers into `zig-out/include`. Link one Fitset artifact per host; models created by one library instance belong to that instance. Source packages require the pinned compiler; prebuilt native consumers do not. On Apple hosts, a Zig host tool repacks static archives with Apple `ar`/`libtool` for compatible Mach-O member alignment. Ordinary builds and packaging do not require Python. Public checks and C exports are the same in every mode.
 
 Native Zig consumers import module `fitset` via build.zig. The public C API is in `fitset.h` and `fitset_wfc.h`. Allocation callbacks return aligned memory and release it using the supplied size/alignment. Model/builder callbacks must not throw or reenter. Callbacks may be shared by multiple builders only if their context is thread-safe. The same solver has one owner at a time.
 
@@ -29,7 +29,37 @@ Native Zig consumers import module `fitset` via build.zig. The public C API is i
 
 Licensing remains pending the owner's selection; local implementation and testing do not constitute authorization to publish a release.
 
-Native packaging: `python3 scripts/package-native.py` builds the target matrix on macOS with Apple SDKs/Android NDK installed. All native install builds emit imported CMake targets. `scripts/apple-package.py` creates the XCFramework and runs a Swift simulator consumer. `scripts/android-package.py` builds a development-only JNI APK with SDK build-tools 36.0.0; set `FITSET_ANDROID_SERIAL` to an unlocked test emulator. These scripts create local artifacts; they do not publish packages.
+Build and package through the Zig graph:
+
+```sh
+scripts/zig build packages --release=safe -Dprofile=wfc-count
+scripts/zig build packages --release=safe -Dpackage-target=linux-x64
+scripts/zig build package-macos-arm64 --release=safe
+scripts/zig build build-xcframework build-ios-consumer --release=safe -Dprofile=wfc-count
+scripts/zig build build-android --release=safe -Dprofile=wfc-count
+scripts/zig build package-source
+scripts/zig build package-release --release=safe -Dprofile=wfc-count
+```
+
+`build/native.zig` owns the named architecture/minimum-OS matrix and CMake installation metadata.
+All package targets inherit the selected feature profile and optimization mode. Packages install
+under `zig-out/packages`; `--prefix` relocates outputs. `package-release` builds the selected native
+packages and Wasm before creating a deterministic source ZIP and SHA-256 manifest under
+`zig-out/release`. `package-source` needs Git and Zig, and checksums any already-present package
+artifacts without rebuilding them. Neither command publishes anything.
+
+The complete matrix uses macOS with Xcode and an Android NDK for its SDK-dependent final links.
+On other hosts, select an applicable `-Dpackage-target`. Apple packaging requires Xcode.
+Android packaging requires the SDK/NDK and a JDK, and is tested on macOS; Windows SDK command
+wrappers are not supported by the current mobile packaging module. Configure Android with
+`-Dandroid-sdk`, `-Dandroid-ndk`, `-Dandroid-build-tools` (version) and `-Dandroid-platform` (default 36).
+`ANDROID_SDK_ROOT`/`ANDROID_HOME` and `ANDROID_NDK_HOME` are fallbacks. These SDKs are only needed
+for the requested mobile build steps; ordinary builds work without them.
+
+`build/mobile.zig` creates the XCFramework, Swift consumer and a development-only signed JNI APK
+with 16 KiB alignment. Packaging never boots or installs into a device. To qualify already-built
+artifacts on an already-running test device, use `python3 scripts/ios-test.py --simulator UDID` or
+`python3 scripts/android-test.py --serial SERIAL`. Python remains a verification dependency.
 
 Run `python3 scripts/bootstrap-zig.py` to install the checksum-pinned compiler into `.tools`. Python 3.12+ and curl are build/verification tools, not library runtime dependencies.
 
