@@ -1,0 +1,5 @@
+{
+  "status": "blocked",
+  "error": "HTTP Error 500: Internal Server Error",
+  "detail": "{\"value\":{\"error\":\"session not created\",\"message\":\"Could not create a session: You must enable 'Allow remote automation' in the Developer section of Safari Settings to control Safari via WebDriver.\",\"stacktrace\":\"\"}}"
+}

@@ -1,0 +1,7 @@
+{
+  "status": "pass",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:153.0) Gecko/20100101 Firefox/153.0",
+  "crossOriginIsolated": false,
+  "elapsedMs": 1,
+  "automation": "Playwright 1.62.0 Firefox build"
+}

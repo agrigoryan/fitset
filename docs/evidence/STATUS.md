@@ -56,3 +56,14 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Count scheduling regression retained: unchanged singleton domains must reach a fixed point rather than requeue forever.
 - WFC quota constructor compiles cell/variant membership into generic counts; exact two-of-four tile quota passes independent output validation.
 - Core-only build advertises capability 1 and rejects count posting with UNSUPPORTED_FEATURE. Count-enabled and core-only unit suites pass.
+
+## M6
+
+- Direct scalar Wasm bridge, JS module, TypeScript declarations and dedicated-worker protocol implemented.
+- Wrapper checks instance ownership, disposal, numeric ranges and copied data. One hundred repeated construction/disposal cycles pass in Node.
+- Forty native/Wasm deterministic fixtures x three quanta agree on state, assignment and total work.
+- Chromium 152 real-browser main-thread/worker test passes without cross-origin isolation. Cancellation is processed between tasks; stale revision cancellation does not affect the replacement job. Raw result: chromium-worker.json.
+- Separate optional growth artifact starts with 8 MiB heap, grows to a 32 MiB cap within 64 MiB linear memory. Detached-view refresh, allocation failure at the cap and free/reuse pass. Fixed artifact retains 8 MiB heap/16 MiB linear memory.
+- Safari WebDriver probe is blocked by Safari's disabled Allow Remote Automation setting; exact response is retained in safari.json. This is not a Safari pass.
+- Firefox and physical mobile browser qualification remain pending.
+- Firefox 153 (Playwright 1.62.0 build) now passes the real-browser main-thread/worker fixture without cross-origin isolation; see firefox-worker.json. Physical mobile browsers remain unqualified.
