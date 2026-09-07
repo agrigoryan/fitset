@@ -6,6 +6,11 @@ Build `scripts/zig build wasm --release=safe` and serve the installed `zig-out/b
 
 Call `compile` or `compileWfc`, then `createSolver`, then bounded `step` calls until `state` is nonzero. Read `values` only for state `SOLVED`. Mode 0 propagates, mode 1 searches completely, mode 2 uses greedy generation with finite retries. State STABLE is a partial fixed point; UNSAT is a proof; retry/work/capacity limits are not.
 
+`domain(solver, variable)` returns a copied `Uint32Array` of allowed value IDs, or
+`null` while domain initialization is incomplete. Running domains are provisional;
+search can restore values on backtracking. Copies remain valid across steps and
+resets. See the [visual examples](../../examples/README.md) for rendering these snapshots.
+
 For workers, post `{type:'init', wasm:url}` and wait for `ready`. Post `start` with an increasing positive `revision`, a `model` or `wfc` input, optional `options`, optional root `restrictions`, and optional positive `quantum`. Progress is throttled; result messages carry revision, metrics and copied values. Post `cancel` with the current revision; stale cancellation is ignored. `dispose` releases owned objects, acknowledges with `disposed`, then closes the worker. Reject stale results in the application too.
 
 Worker scheduling uses tasks, so cancel/edit messages run between quanta. Compilation and input preparation remain synchronous inside the worker. The library requires no cross-origin isolation or shared memory. A wrapper error or Wasm trap is never an UNSAT result; discard a trapped instance.

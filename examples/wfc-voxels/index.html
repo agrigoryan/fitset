@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#152326" />
+    <title>Strata · Fitset voxel study</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <a href="../">FITSET / SPATIAL STUDIES</a
+      ><span>02 — ISOMETRIC CANVAS / WASM</span>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">Constraint-grown landscapes</p>
+          <h1>Strata<span> / 03D</span></h1>
+        </div>
+        <p>
+          A landscape from local agreements.<br />Seven layers. Three
+          materials.<br />Every voxel is a variable.
+        </p>
+      </section>
+      <section
+        class="viewport"
+        aria-label="Three-dimensional terrain visualization"
+      >
+        <div class="view-top">
+          <span class="live-dot"></span
+          ><span id="status" role="status">Loading Wasm…</span
+          ><span class="view-label">SURVEY 10 × 10 × 7</span>
+        </div>
+        <canvas
+          id="terrain"
+          aria-label="Isometric voxel terrain with provisional surface candidates"
+        ></canvas>
+        <div class="view-bottom">
+          <div class="legend">
+            <span><i class="cap"></i>surface</span
+            ><span><i class="body"></i>body</span
+            ><span><i class="ghost"></i>possible surface</span>
+          </div>
+          <button id="rotate" aria-label="Rotate terrain view 90 degrees">
+            Rotate view ↻
+          </button>
+        </div>
+        <span class="coordinate">X / Y / Z</span>
+      </section>
+      <aside class="panel" aria-label="Terrain solver controls">
+        <div class="panel-title">
+          <span>Generation console</span><span>↗</span>
+        </div>
+        <div class="actions">
+          <button id="run" disabled>Run</button
+          ><button id="step" disabled>Step</button
+          ><button id="reset" disabled>Reset</button>
+        </div>
+        <label
+          >Seed
+          <input
+            id="seed"
+            type="number"
+            min="0"
+            max="4294967295"
+            step="1"
+            value="104"
+        /></label>
+        <label
+          >Propagation
+          <select id="propagation">
+            <option value="ac3">AC-3</option>
+            <option value="cached">Cached supports</option>
+            <option value="ac4">AC-4</option>
+          </select></label
+        >
+        <label
+          >Variable order
+          <select id="order">
+            <option value="mrv">MRV</option>
+            <option value="dom/wdeg">Dom / weighted degree</option>
+          </select></label
+        >
+        <label class="checkbox"
+          ><input id="conflict" type="checkbox" /> Last-conflict
+          preference</label
+        >
+        <div class="slice">
+          <label for="layer"
+            >Cutaway ceiling
+            <output id="layer-label">Layer 6 · full volume</output></label
+          ><input id="layer" type="range" min="0" max="6" value="6" />
+          <div><span>base</span><span>sky</span></div>
+        </div>
+        <dl>
+          <div>
+            <dt>Assigned voxels</dt>
+            <dd id="progress">0 / 700</dd>
+          </div>
+          <div>
+            <dt>Decisions</dt>
+            <dd id="decisions">0</dd>
+          </div>
+          <div>
+            <dt>Failures</dt>
+            <dd id="failures">0</dd>
+          </div>
+          <div>
+            <dt>Work units</dt>
+            <dd id="work">0</dd>
+          </div>
+        </dl>
+        <p id="error" role="alert" hidden></p>
+      </aside>
+      <section class="explanation">
+        <span>THE MATERIAL GRAMMAR</span>
+        <div>
+          <h2>Rock. Surface. Air.</h2>
+          <p>
+            Rock supports rock or a surface cap. A cap supports only air. Rock
+            and air cannot meet sideways, so neighboring column heights differ
+            by at most one voxel.
+          </p>
+        </div>
+        <div>
+          <h2>Watch the volume settle.</h2>
+          <p>
+            The base is rock, the top is air, and boundary caps are fixed low. A
+            central cap anchors the hill. Wireframes show the highest possible
+            cap in each visible column; use the cutaway to inspect lower layers.
+          </p>
+        </div>
+      </section>
+      <footer>
+        FITSET / AUTHORED 3D WFC
+        <span
+          >Real solver domains · no rendering libraries · no network
+          assets</span
+        >
+      </footer>
+    </main>
+  </body>
+</html>

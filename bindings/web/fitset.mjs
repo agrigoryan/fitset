@@ -40,7 +40,9 @@ export class Fitset {
   #solvers = new Map();
   #closed = false;
 
-  static async create(source = new URL("./fitset.wasm", import.meta.url)) {
+  static async create(
+    source = new URL(/* @vite-ignore */ "./fitset.wasm", import.meta.url),
+  ) {
     let bytes = source;
     if (!(source instanceof ArrayBuffer || ArrayBuffer.isView(source))) {
       const response = await fetch(source);
@@ -496,6 +498,45 @@ export class Fitset {
         out,
         variableCount,
       ).slice();
+    });
+  }
+
+  /** Copies allowed value IDs; null means domain initialization has not finished yet. */
+  domain(solver, variable) {
+    const record = this.#solver(solver);
+    variable = u32(variable);
+    return this.#scope((allocate) => {
+      const required = allocate(8);
+      const status = this.#exports.fitset_read_domain(
+        record.pointer,
+        variable,
+        0,
+        0n,
+        required,
+      );
+      if (status === 6) return null;
+      if (status !== 5) check(status);
+      const words = Number(this.#view().getBigUint64(required, true));
+      const output = allocate(words * 8);
+      check(
+        this.#exports.fitset_read_domain(
+          record.pointer,
+          variable,
+          output,
+          BigInt(words),
+          required,
+        ),
+      );
+      const view = this.#view();
+      const values = [];
+      for (let word = 0; word < words * 2; word++) {
+        let bits = view.getUint32(output + word * 4, true);
+        while (bits !== 0) {
+          values.push(word * 32 + 31 - Math.clz32(bits & -bits));
+          bits = (bits & (bits - 1)) >>> 0;
+        }
+      }
+      return Uint32Array.from(values);
     });
   }
 

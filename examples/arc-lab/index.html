@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Propagation lab — Fitset examples</title>
+    <link rel="stylesheet" href="../shared/base.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <a href="../">← Fitset / Examples</a><span>06 / DOM + SVG</span>
+    </header>
+    <main>
+      <p class="eyebrow">Watch the possibilities disappear</p>
+      <h1>Three variables.<br />A conversation of constraints.</h1>
+      <p class="lede">
+        Each variable starts with five values. Three rules connect them.
+        Propagation removes values that have no compatible support—before search
+        makes a single choice.
+      </p>
+      <div class="workspace">
+        <section>
+          <div class="diagram">
+            <svg viewBox="0 0 760 170" aria-hidden="true">
+              <path d="M125 135 Q380 -45 635 135" />
+              <path d="M145 135 L340 135 M420 135 L615 135" />
+              <text x="380" y="48" text-anchor="middle">X + Z = 4</text>
+              <text x="245" y="115" text-anchor="middle">X &lt; Y</text>
+              <text x="515" y="115" text-anchor="middle">Y &lt; Z</text>
+            </svg>
+            <div id="domains" role="group" aria-label="Variable domains"></div>
+          </div>
+          <div class="explanation">
+            <span class="eyebrow">Read the result</span>
+            <p id="explain">
+              No decisions yet. Press Step or Run to inspect actual domain
+              changes.
+            </p>
+          </div>
+          <div class="trace">
+            <div class="trace-title">
+              <h2>Domain changes</h2>
+              <span class="tag">Newest first</span>
+            </div>
+            <ol id="events">
+              <li>No domain changes yet.</li>
+            </ol>
+          </div>
+        </section>
+        <aside class="panel">
+          <h2>Set up the experiment</h2>
+          <div class="controls">
+            <label
+              >Propagation engine<select id="propagation">
+                <option value="ac3">AC-3</option>
+                <option value="cached">Cached supports</option>
+                <option value="ac4">AC-4 counters</option>
+              </select></label
+            ><label
+              >Execution<select id="mode">
+                <option value="0">Propagation only</option>
+                <option value="1">Complete search</option>
+                <option value="2">Greedy attempt</option>
+              </select></label
+            ><label
+              >Restrict X<select id="pin">
+                <option value="">No restriction</option>
+                <option>0</option>
+                <option>1</option>
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+              </select></label
+            ><label
+              >Work per frame<select id="quantum">
+                <option value="1">1 · inspect each primitive</option>
+                <option value="16" selected>16 · slow propagation</option>
+                <option value="257">257 · fast</option>
+              </select></label
+            >
+            <div class="buttons">
+              <button id="run" class="primary" disabled>Run</button
+              ><button id="step" disabled>Step</button
+              ><button id="reset" disabled>Reset</button>
+            </div>
+          </div>
+          <p id="status" class="status" role="status">Loading solver…</p>
+          <div class="metrics">
+            <div>
+              <span>Values left</span><strong id="remaining">15</strong>
+            </div>
+            <div><span>Assigned</span><strong id="assigned">0 / 3</strong></div>
+            <div><span>Work</span><strong id="work">0</strong></div>
+            <div><span>Decisions</span><strong id="decisions">0</strong></div>
+          </div>
+          <div class="rule">
+            <b>AC-3</b><br />Looks for a supporting value when an arc needs
+            revision.
+          </div>
+          <div class="rule">
+            <b>Cached supports</b><br />Reuses a previous support if it still
+            exists.
+          </div>
+          <div class="rule">
+            <b>AC-4</b><br />Counts supports and updates those counters as
+            values disappear.
+          </div>
+        </aside>
+      </div>
+      <footer>
+        The chips come directly from Fitset’s domain query. The log reports
+        observed changes between snapshots; it does not claim to explain which
+        individual constraint caused a removal. Work units are engine-specific,
+        not milliseconds.
+      </footer>
+    </main>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

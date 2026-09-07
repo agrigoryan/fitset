@@ -27,6 +27,12 @@ Native Zig consumers import module `fitset` via build.zig. The public C API is i
 
 `examples/checkerboard.c` demonstrates native WFC. `bindings/web/README.md` documents the browser package and worker protocol. Research reports describe other libraries and historical proposals, not current Fitset support.
 
+Run `scripts/zig build serve-examples --release=safe -Dprofile=wfc-count` for the
+[six-example browser gallery](../examples/README.md) at `http://127.0.0.1:8080/examples/`.
+`examples` builds without serving; `-Dframework-examples=false` skips npm and builds
+only the Wasm dependency for the vanilla examples. The launcher uses Node; React/Svelte
+builds use locked npm dependencies. These tools are optional for library builds.
+
 Licensing remains pending the owner's selection; local implementation and testing do not constitute authorization to publish a release.
 
 Build and package through the Zig graph:

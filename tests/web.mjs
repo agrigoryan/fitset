@@ -49,6 +49,41 @@ for (let i = 0; i < 100; i++) {
 }
 
 const other = await Fitset.create(wasm);
+// Cross both 32-bit halves and the next 64-bit domain word.
+const domainValues = [0, 31, 32, 63, 64, 69];
+const domainModel = engine.compile({
+  universes: [{ size: 70 }],
+  variables: [{ universe: 0, values: domainValues }],
+  relations: [],
+  binaries: [],
+});
+const domainSolver = engine.createSolver(domainModel, {
+  mode: 0,
+  restrictionCapacity: 1,
+  valueCapacity: 1,
+});
+assert.equal(engine.domain(domainSolver, 0), null);
+assert.throws(() => engine.domain(domainSolver, 1));
+assert.throws(() => engine.domain(domainSolver, -1), RangeError);
+let domainResult;
+do {
+  domainResult = engine.step(domainSolver, 1);
+} while (domainResult.state === State.RUNNING);
+assert.equal(domainResult.state, State.STABLE);
+const domainSnapshot = engine.domain(domainSolver, 0);
+assert(domainSnapshot instanceof Uint32Array);
+assert.deepEqual([...domainSnapshot], domainValues);
+engine.reset(domainSolver, [{ variable: 0, values: [64] }]);
+assert.equal(engine.domain(domainSolver, 0), null);
+do {
+  domainResult = engine.step(domainSolver, 1);
+} while (domainResult.state === State.RUNNING);
+assert.deepEqual([...engine.domain(domainSolver, 0)], [64]);
+assert.deepEqual([...domainSnapshot], domainValues);
+engine.disposeSolver(domainSolver);
+assert.throws(() => engine.domain(domainSolver, 0));
+engine.disposeModel(domainModel);
+
 const model = engine.compile(input);
 assert.throws(() => other.createSolver(model));
 engine.disposeModel(model);

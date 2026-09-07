@@ -1,0 +1,247 @@
+.board-panel {
+    background: var(--paper);
+    background-image: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 23px,
+        #233c3a03 24px
+    );
+    padding: 23px 27px 19px;
+    border: 1px solid #d2d3c4;
+    box-shadow:
+        5px 6px 0 #e3e2d5,
+        6px 7px 0 #cfcfbf;
+    position: relative;
+}
+
+.board-panel::before {
+    content: "";
+    position: absolute;
+    width: 64px;
+    height: 17px;
+    background: #c0c4a594;
+    top: -8px;
+    left: 43%;
+    transform: rotate(-3deg);
+}
+
+.board-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.small-label {
+    text-transform: uppercase;
+    color: #657268;
+    font-size: 9px;
+}
+.status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+}
+.status i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c69b54;
+}
+.status.solved {
+    color: var(--teal);
+}
+.status.solved i {
+    background: var(--teal);
+}
+.status.impossible,
+.status.impossible i {
+    color: var(--rust);
+}
+.status.impossible i {
+    background: var(--rust);
+}
+.board {
+    display: grid;
+    grid-template-columns: repeat(var(--size), minmax(0, 1fr));
+    aspect-ratio: 1;
+    width: 100%;
+    border: 2px solid var(--ink);
+    background: #f9f7ed;
+}
+.cell {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-right: 1px solid #cbd0c0;
+    border-bottom: 1px solid #cbd0c0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+.cell.box-right {
+    border-right: 2px solid var(--ink);
+}
+.cell.box-bottom {
+    border-bottom: 2px solid var(--ink);
+}
+.cell.peer {
+    background: #e6eade;
+}
+.cell.selected {
+    background: #d0ddd0;
+    box-shadow: inset 0 0 0 2px var(--teal);
+    z-index: 1;
+}
+.cell:hover {
+    background: #dde4d6;
+}
+.cell.empty {
+    background: #f1d9c9;
+}
+.cell:focus-visible {
+    outline-offset: -3px;
+    z-index: 2;
+}
+.digit {
+    font:
+        400 clamp(20px, 2.5vw, 34px)/1 Georgia,
+        serif;
+    color: var(--teal);
+}
+.given .digit {
+    color: var(--ink);
+    font-weight: 700;
+}
+.pencil {
+    display: grid;
+    grid-template-columns: repeat(var(--box), 1fr);
+    width: 80%;
+    height: 85%;
+    align-items: center;
+    justify-items: center;
+    font:
+        10px/1 Consolas,
+        "Liberation Mono",
+        monospace;
+  color: #52654f;
+}
+.pencil .removed {
+    visibility: hidden;
+}
+.empty-mark {
+    font:
+        26px Georgia,
+        serif;
+    color: var(--rust);
+}
+.board-footer {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 15px;
+    font-size: 10px;
+    color: #6b7567;
+}
+.board-footer span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.legend-dot {
+    width: 5px;
+    height: 5px;
+    display: inline-block;
+}
+.clue-dot {
+    background: var(--ink);
+}
+.result-dot {
+    background: var(--teal);
+}
+.board-footer .coordinates {
+    margin-left: auto;
+    font-family: Consolas, monospace;
+}
+.clue-editor {
+    border-top: 1px solid #d9dbcd;
+    margin-top: 21px;
+    padding-top: 17px;
+}
+.number-pad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 10px;
+}
+.number-pad button {
+    flex: 1;
+    min-width: 25px;
+    min-height: 34px;
+    border: 1px solid #cbd0c0;
+    background: transparent;
+    border-radius: 2px;
+    font:
+        17px Georgia,
+        serif;
+}
+.number-pad button.active {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: white;
+}
+.number-pad button:not(:disabled):hover {
+    border-color: var(--teal);
+}
+.number-pad button.erase {
+    flex: 1.5;
+    font:
+        10px "Avenir Next",
+        "Trebuchet MS",
+        sans-serif;
+    min-width: 43px;
+}
+.clue-editor p {
+    font-size: 10px;
+    color: #717967;
+    line-height: 1.6;
+    margin: 10px 0 0;
+}
+
+@media (max-width: 1000px) {
+    .board-panel {
+        padding: 22px 18px 18px;
+    }
+    .pencil {
+        font-size: 9px;
+    }
+}
+
+@media (max-width: 760px) {
+    .board-panel {
+        padding: 22px 16px 18px;
+    }
+    .digit {
+        font-size: clamp(23px, 6vw, 36px);
+    }
+    .pencil {
+        font-size: clamp(8px, 2.2vw, 12px);
+    }
+}
+
+@media (max-width: 370px) {
+    .board-panel {
+        padding-inline: 10px;
+    }
+    .board-footer {
+        gap: 10px;
+        font-size: 9px;
+    }
+    .number-pad {
+        gap: 3px;
+    }
+}

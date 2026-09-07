@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#eee9dc" />
+    <title>Fitset — A field guide to possibilities</title>
+    <link rel="stylesheet" href="gallery.css" />
+  </head>
+  <body>
+    <header>
+      <a class="wordmark" href="./">fitset<span>↗</span></a
+      ><span class="edition">Interactive studies / 001–006</span>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <div>
+          <p class="eyebrow">Small rules. Many possible worlds.</p>
+          <h1 id="title">A field guide<br />to possibilities.</h1>
+          <p class="lede">
+            Watch constraints narrow a world. Place a clue, make a choice, and
+            follow the consequences — from a single number to a landscape.
+          </p>
+        </div>
+        <svg
+          class="cover"
+          viewBox="0 0 320 320"
+          role="img"
+          aria-label="A grid of possibilities becomes a connected path"
+        >
+          <defs>
+            <pattern
+              id="grid"
+              width="40"
+              height="40"
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d="M40 0H0V40"
+                fill="none"
+                stroke="#b6b3a1"
+                stroke-width="1"
+              />
+              <circle cx="20" cy="20" r="3" fill="#999d8c" />
+            </pattern>
+          </defs>
+          <rect width="320" height="320" fill="url(#grid)" />
+          <path
+            d="M20 300V220H100V100H220V20M100 180H260V300M220 100H300"
+            fill="none"
+            stroke="#254d3d"
+            stroke-width="16"
+          />
+          <path
+            d="M20 300V220H100V100H220V20M100 180H260V300M220 100H300"
+            fill="none"
+            stroke="#eee9dc"
+            stroke-width="2"
+            stroke-dasharray="5 5"
+          />
+          <circle cx="100" cy="180" r="17" fill="#b64b2b" />
+          <circle cx="100" cy="180" r="6" fill="#eee9dc" />
+          <rect x="240" y="40" width="80" height="40" fill="#eee9dc" />
+          <text
+            x="249"
+            y="65"
+            font-size="12"
+            fill="#254d3d"
+            font-family="monospace"
+          >
+            x ∈ D
+          </text>
+        </svg>
+      </section>
+      <div class="catalog-heading">
+        <h2>Choose a study</h2>
+        <span>Six working examples · real WebAssembly</span>
+      </div>
+      <nav class="studies" aria-label="Interactive examples">
+        <a href="wfc-canvas/"
+          ><span class="number">01</span>
+          <div>
+            <h3>The road atlas</h3>
+            <p>Join road sockets. Watch a street map settle, tile by tile.</p>
+          </div>
+          <span class="tech">2D WFC<br />Canvas · JavaScript</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+        <a href="wfc-voxels/"
+          ><span class="number">02</span>
+          <div>
+            <h3>Land in layers</h3>
+            <p>Grow a voxel landscape. Slice through its hidden structure.</p>
+          </div>
+          <span class="tech">3D WFC<br />Isometric Canvas</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+        <a href="graph-react/dist/"
+          ><span class="number">03</span>
+          <div>
+            <h3>Good neighbors</h3>
+            <p>Color a graph. Adjacent vertices must disagree.</p>
+          </div>
+          <span class="tech">Graph coloring<br />React · SVG</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+        <a href="sudoku-svelte/dist/"
+          ><span class="number">04</span>
+          <div>
+            <h3>A number notebook</h3>
+            <p>Edit a clue. See candidates disappear across the grid.</p>
+          </div>
+          <span class="tech">Sudoku<br />Svelte · CSS Grid</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+        <a href="queens-svg/"
+          ><span class="number">05</span>
+          <div>
+            <h3>A quiet arrangement</h3>
+            <p>Place queens on a chessboard without a single attack.</p>
+          </div>
+          <span class="tech">N-queens<br />SVG · JavaScript</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+        <a href="arc-lab/"
+          ><span class="number">06</span>
+          <div>
+            <h3>Three variables</h3>
+            <p>Slow down propagation. Follow domains to a fixed point.</p>
+          </div>
+          <span class="tech">Arc consistency<br />DOM · SVG</span
+          ><span class="arrow" aria-hidden="true">↗</span></a
+        >
+      </nav>
+      <aside>
+        <strong>Try a different way through.</strong>
+        <p>
+          Compare AC-3, cached supports and AC-4. Switch variable ordering,
+          change a seed or pin a value. Each study shows the solver’s actual
+          domains and work counters.
+        </p>
+      </aside>
+    </main>
+    <footer>
+      <span>Fitset / An embeddable constraint solver</span
+      ><span>Built in Zig. Explored in your browser.</span>
+    </footer>
+  </body>
+</html>

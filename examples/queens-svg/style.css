@@ -1,0 +1,52 @@
+.board-wrap {
+    max-width: 680px;
+    background: #ddd8c8;
+    padding: 12px;
+    box-shadow: 0 15px 40px #33321c12;
+}
+#board {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.square {
+    cursor: pointer;
+}
+.square .tile {
+    fill: #ebe8dc;
+}
+.square.dark .tile {
+    fill: #d3dace;
+}
+.square:hover .tile,
+.square:focus .tile {
+    fill: #e7c79a;
+}
+.square:focus {
+    outline: none;
+}
+.candidate {
+    fill: #557061;
+    pointer-events: none;
+}
+.queen {
+    font-family: Georgia, serif;
+    font-size: 70px;
+    fill: #263e34;
+    pointer-events: none;
+}
+.pin {
+    fill: none;
+    stroke: #b34d32;
+    stroke-width: 4;
+    pointer-events: none;
+}
+.square.dark .queen {
+    fill: #1c372c;
+}
+.empty-row .tile {
+    fill: #edc8bf;
+}
+.board-wrap svg text {
+    user-select: none;
+}

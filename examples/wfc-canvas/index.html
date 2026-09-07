@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#eee8d8" />
+    <title>Road atlas · Fitset</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <a href="../">FITSET / FIELD NOTES</a><span>01 — CANVAS / WASM</span>
+    </header>
+    <main>
+      <section class="intro">
+        <p class="eyebrow">A little order, one choice at a time.</p>
+        <h1>The road<br /><em>not yet drawn.</em></h1>
+        <p class="description">
+          Eight tiles. Four edges. Watch a field of possibilities become a road
+          atlas, as each choice travels through its neighbors.
+        </p>
+      </section>
+      <section class="atlas" aria-label="Interactive road generation">
+        <div class="map-heading">
+          <span>PLATE 001 / SOCKET STUDY</span
+          ><span id="status" role="status">Loading Wasm…</span>
+        </div>
+        <canvas
+          id="map"
+          aria-label="Road map with provisional tile domains"
+        ></canvas>
+        <div class="map-footer">
+          <span>20 × 14 CELLS</span
+          ><span
+            ><i class="key"></i> settled tile
+            <i class="key pending"></i> possible tiles</span
+          ><span id="progress">0 / 280</span>
+        </div>
+      </section>
+      <aside class="controls" aria-label="Solver controls">
+        <div class="actions">
+          <button id="run" disabled>Run</button
+          ><button id="step" disabled>Step</button
+          ><button id="reset" disabled>Redraw ↗</button>
+        </div>
+        <label
+          >Seed
+          <input
+            id="seed"
+            type="number"
+            min="0"
+            max="4294967295"
+            step="1"
+            value="42"
+        /></label>
+        <label
+          >Propagation
+          <select id="propagation">
+            <option value="ac3">AC-3 · rescan</option>
+            <option value="cached">AC-3 · cached</option>
+            <option value="ac4">AC-4 · counters</option>
+          </select></label
+        >
+        <label
+          >Variable order
+          <select id="order">
+            <option value="mrv">MRV · smallest</option>
+            <option value="dom/wdeg">Dom / wdeg</option>
+          </select></label
+        >
+        <label class="checkbox"
+          ><input id="conflict" type="checkbox" /> Last-conflict
+          preference</label
+        >
+        <label
+          >Animation pace
+          <input id="pace" type="range" min="1" max="5" value="3" /><span
+            class="range-label"
+            >observe <span>explore</span></span
+          ></label
+        >
+        <dl>
+          <div>
+            <dt>Decisions</dt>
+            <dd id="decisions">0</dd>
+          </div>
+          <div>
+            <dt>Failures</dt>
+            <dd id="failures">0</dd>
+          </div>
+          <div>
+            <dt>Work units</dt>
+            <dd id="work">0</dd>
+          </div>
+        </dl>
+        <p id="error" role="alert" hidden></p>
+      </aside>
+      <section class="notes">
+        <div>
+          <span class="note-number">01</span>
+          <h2>Edges make the rules.</h2>
+          <p>
+            A road must meet a road; meadow must meet meadow. Outer edges are
+            closed and the center crossing is pinned.
+          </p>
+        </div>
+        <div>
+          <span class="note-number">02</span>
+          <h2>Possibility is visible.</h2>
+          <p>
+            Small marks show the actual remaining tile values. A full-size tile
+            has one value left. Choices stay provisional until the solver
+            reports solved.
+          </p>
+        </div>
+        <div>
+          <span class="note-number">03</span>
+          <h2>Local, not connected.</h2>
+          <p>
+            Matching sockets create valid neighboring tiles. Separate road loops
+            are allowed: this model makes no global connectivity promise.
+          </p>
+        </div>
+      </section>
+      <footer>
+        BUILT WITH FITSET
+        <span>Plain JavaScript · Canvas 2D · Zig → WebAssembly</span>
+      </footer>
+    </main>
+  </body>
+</html>

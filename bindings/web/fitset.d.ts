@@ -113,6 +113,9 @@ export class Fitset {
   /** Copies the completed assignment; requires SOLVED. */
   values(solver: Solver): Uint32Array;
 
+  /** Copies allowed values; null until initialization completes. Running domains are provisional. */
+  domain(solver: Solver, variable: number): Uint32Array | null;
+
   /** Replaces all runtime pins; capacities are fixed at solver creation. */
   reset(
     solver: Solver,

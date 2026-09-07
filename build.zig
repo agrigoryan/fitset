@@ -38,6 +38,7 @@ pub fn build(b: *std.Build) void {
     }) });
     test_step.dependOn(&b.addRunArtifact(zip_tests).step);
     const wasm_step = web.add(b, settings, growth, strip);
+    web.addExamples(b, wasm_step, settings, growth);
 
     const packages = b.step("packages", "Build native target packages (or select -Dpackage-target)");
     const selected = b.option([]const u8, "package-target", "One named package target; default all");
