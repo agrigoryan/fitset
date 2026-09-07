@@ -8,6 +8,11 @@ Small embeddable finite-domain CSP library in Zig, with Wave Function Collapse o
 - [Contributing and code style](./CONTRIBUTING.md)
 - [Design and implementation documents](./docs/README.md)
 - [API and ownership](./docs/API.md)
+- [Kernel policies and extension validation](./docs/KERNEL-EVOLUTION.md)
 - [Qualification report](./docs/QUALIFICATION.md)
 - [Qualification evidence](./docs/evidence/STATUS.md)
 - [Browser wrapper](./bindings/web/README.md)
+
+Generic CSP and WFC share configurable search: MRV or dom/wdeg, last-conflict, advisory value hints,
+and AC-3, cached-support or AC-4 propagation. Defaults remain MRV/AC-3. Advanced propagation can be
+excluded at build time; optional policy arrays are included in the solver workspace-size query.

@@ -87,8 +87,9 @@ fn finish(solver: anytype) void {
         if (solver.selection.hints_set) {
             const hint = solver.memory.hints[solver.best_variable];
             const variable = solver.model.variables.items[solver.best_variable];
+            const domain = solver.memory.domains[variable.offset..][0..variable.words];
             if (hint != std.math.maxInt(u32) and
-                @import("model.zig").has(solver.memory.domains[variable.offset..][0..variable.words], hint))
+                @import("model.zig").has(domain, hint))
             {
                 solver.value = hint;
                 solver.phase = .decision;

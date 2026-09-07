@@ -79,8 +79,15 @@ pub const Storage = struct {
                 else
                     0,
             ),
-            .hints = try workspace.take(u32, if (options.value_hints) model.variables.items.len else 0),
-            .propagation = try @import("propagation.zig").Storage.layout(workspace, model, options.propagation),
+            .hints = try workspace.take(
+                u32,
+                if (options.value_hints) model.variables.items.len else 0,
+            ),
+            .propagation = try @import("propagation.zig").Storage.layout(
+                workspace,
+                model,
+                options.propagation,
+            ),
         };
     }
 };

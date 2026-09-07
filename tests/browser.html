@@ -32,7 +32,12 @@
           binaries: [{ x: 0, y: 1, relation: 0 }],
         };
         const model = engine.compile(input);
-        const solver = engine.createSolver(model);
+        const solver = engine.createSolver(model, {
+          variableOrder: "dom/wdeg",
+          lastConflict: true,
+          propagation: "cached",
+          hints: [{ variable: 0, value: 1 }],
+        });
         let metrics;
         do {
           metrics = engine.step(solver, 7);
@@ -40,6 +45,7 @@
         assert(metrics.state === State.SOLVED, "main-thread solution");
         const values = engine.values(solver);
         assert(values[0] !== values[1], "main-thread adjacency");
+        assert(values[0] === 1, "main-thread advisory hint");
         engine.dispose();
 
         const worker = new Worker("../zig-out/bin/worker.mjs", {
@@ -79,7 +85,17 @@
                 "worker cancellation",
               );
               cancelled = true;
-              worker.postMessage({ type: "start", revision: 2, model: input });
+              worker.postMessage({
+                type: "start",
+                revision: 2,
+                model: input,
+                options: {
+                  variableOrder: "dom/wdeg",
+                  lastConflict: true,
+                  propagation: "ac4",
+                  hints: [{ variable: 0, value: 1 }],
+                },
+              });
               worker.postMessage({ type: "cancel", revision: 1 });
             }
             if (data.type === "result" && data.revision === 2) {
@@ -88,6 +104,7 @@
                 "revision and stale cancellation",
               );
               assert(data.values[0] !== data.values[1], "worker adjacency");
+              assert(data.values[0] === 1, "worker advisory hint");
               clearTimeout(timer);
               resolve({ elapsedMs: performance.now() - start });
             }

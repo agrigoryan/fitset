@@ -4,7 +4,11 @@ const std = @import("std");
 const model = @import("model.zig");
 const enabled = @import("config").advanced_propagation;
 
-pub const Policy = enum { ac3, cached, ac4 };
+pub const Policy = enum {
+    ac3,
+    cached,
+    ac4,
+};
 
 const Arc = struct {
     offset: usize,
@@ -26,13 +30,17 @@ pub const Storage = struct {
             for (compiled.binaries.items) |binary| {
                 for ([_]u32{ binary.x, binary.y }) |variable_id| {
                     const variable = compiled.variables.items[variable_id];
-                    values = try std.math.add(usize, values, compiled.universes.items[variable.universe].size);
+                    const size = compiled.universes.items[variable.universe].size;
+                    values = try std.math.add(usize, values, size);
                     words = try std.math.add(usize, words, variable.words);
                 }
             }
         }
         return .{
-            .arcs = try layout_.take(Arc, if (policy == .ac3) 0 else compiled.binaries.items.len * 2),
+            .arcs = try layout_.take(
+                Arc,
+                if (policy == .ac3) 0 else compiled.binaries.items.len * 2,
+            ),
             .supports = try layout_.take(u32, values),
             .snapshots = try layout_.take(u64, if (policy == .ac4) words else 0),
         };
@@ -73,7 +81,10 @@ pub fn beginArc(solver: anytype) void {
     solver.word = 0;
     if (enabled and solver.options.propagation == .ac4) {
         const arc = solver.memory.propagation.arcs[solver.active];
-        solver.phase = if (arc.generation == solver.propagation.generation) .ac4_diff else .ac4_snapshot;
+        solver.phase = if (arc.generation == solver.propagation.generation)
+            .ac4_diff
+        else
+            .ac4_snapshot;
     } else {
         solver.phase = .arc_value;
     }
@@ -86,8 +97,9 @@ pub fn tick(solver: anytype) void {
             const state = &solver.propagation;
             if (state.arc_index < solver.memory.propagation.arcs.len) {
                 const binary = solver.model.binaries.items[state.arc_index / 2];
-                const source = solver.model.variables.items[if (state.arc_index % 2 == 0) binary.x else binary.y];
-                const target = solver.model.variables.items[if (state.arc_index % 2 == 0) binary.y else binary.x];
+                const forward = state.arc_index % 2 == 0;
+                const source = solver.model.variables.items[if (forward) binary.x else binary.y];
+                const target = solver.model.variables.items[if (forward) binary.y else binary.x];
                 solver.memory.propagation.arcs[state.arc_index] = .{
                     .offset = state.value_offset,
                     .snapshot_offset = state.snapshot_offset,
@@ -138,7 +150,8 @@ pub fn tick(solver: anytype) void {
         },
         .arc_support => {
             const target = solver.model.variables.items[solver.y];
-            const relation = solver.model.relations.items[solver.model.binaries.items[solver.active / 2].relation];
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
             const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
             if (solver.word < target.words) {
                 const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
@@ -159,10 +172,19 @@ pub fn tick(solver: anytype) void {
                 const word_index = source.offset + solver.value / 64;
                 const bits = solver.memory.domains[word_index] & ~model.mask(solver.value);
                 solver.value += 1;
-                if (solver.change(solver.x, word_index, bits)) solver.schedule(solver.x, .arc_value);
+                if (solver.change(solver.x, word_index, bits)) {
+                    solver.schedule(solver.x, .arc_value);
+                }
             }
         },
-        .ac4_snapshot, .ac4_count, .ac4_diff, .ac4_removed, .ac4_reverse, .ac4_decrement, .ac4_prune => {
+        .ac4_snapshot,
+        .ac4_count,
+        .ac4_diff,
+        .ac4_removed,
+        .ac4_reverse,
+        .ac4_decrement,
+        .ac4_prune,
+        => {
             if (enabled) @import("ac4.zig").tick(solver) else unreachable;
         },
         else => unreachable,

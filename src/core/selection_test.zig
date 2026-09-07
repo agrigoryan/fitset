@@ -23,8 +23,16 @@ test "weighted degree uses active constraints once and last conflict overrides i
     try builder.addBinary(1, 3, 0);
     var compiled = try builder.compile();
     defer compiled.deinit();
-    const options = Options{ .variable_order = .dom_wdeg, .last_conflict = true, .value_hints = true };
-    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    const options = Options{
+        .variable_order = .dom_wdeg,
+        .last_conflict = true,
+        .value_hints = true,
+    };
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
     defer std.testing.allocator.free(bytes);
     const solver = try Solver.init(bytes, &compiled, options);
     try solver.setHints(&.{.{ .variable = 1, .value = 1 }});
@@ -64,8 +72,16 @@ test "failed hints remain advisory and failures update persistent history" {
     try builder.addBinary(1, 2, 2);
     var compiled = try builder.compile();
     defer compiled.deinit();
-    const options = Options{ .variable_order = .dom_wdeg, .last_conflict = true, .value_hints = true };
-    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    const options = Options{
+        .variable_order = .dom_wdeg,
+        .last_conflict = true,
+        .value_hints = true,
+    };
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
     defer std.testing.allocator.free(bytes);
     const solver = try Solver.init(bytes, &compiled, options);
     try solver.setHints(&.{.{ .variable = 0, .value = 0 }});

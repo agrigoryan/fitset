@@ -11,7 +11,8 @@ pub fn tick(solver: anytype) void {
     const source = solver.model.variables.items[solver.x];
     const target = solver.model.variables.items[solver.y];
     const size = solver.model.universes.items[source.universe].size;
-    const relation = solver.model.relations.items[solver.model.binaries.items[solver.active / 2].relation];
+    const binary = solver.model.binaries.items[solver.active / 2];
+    const relation = solver.model.relations.items[binary.relation];
     const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
     const reverse = if (solver.active % 2 == 0) relation.reverse else relation.forward;
 
@@ -36,7 +37,8 @@ pub fn tick(solver: anytype) void {
                 solver.phase = .ac4_prune;
             } else if (solver.word < target.words) {
                 const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
-                state.total += @popCount(allowed & solver.memory.domains[target.offset + solver.word]);
+                const domain = solver.memory.domains[target.offset + solver.word];
+                state.total += @popCount(allowed & domain);
                 state.support_checks += 1;
                 solver.word += 1;
             } else {
@@ -78,7 +80,8 @@ pub fn tick(solver: anytype) void {
                 solver.phase = .ac4_removed;
             } else {
                 // The inverse relation is the shared reverse-support index.
-                state.support_bits = reverse[state.removed_value * source.words + state.reverse_word];
+                const row_offset = state.removed_value * source.words;
+                state.support_bits = reverse[row_offset + state.reverse_word];
                 state.support_word = state.reverse_word;
                 state.reverse_word += 1;
                 solver.phase = .ac4_decrement;

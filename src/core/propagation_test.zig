@@ -28,7 +28,11 @@ test "multiword rectangular fixed points agree across propagation policies" {
     var baseline: [5]u64 = undefined;
     for ([_]Policy{ .ac3, .cached, .ac4 }, 0..) |policy, index| {
         const options = Options{ .mode = .propagate, .propagation = policy };
-        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        const bytes = try std.testing.allocator.alignedAlloc(
+            u8,
+            .@"16",
+            try Solver.size(&compiled, options),
+        );
         defer std.testing.allocator.free(bytes);
         const solver = try Solver.init(bytes, &compiled, options);
         try finish(solver, 1);
@@ -55,7 +59,11 @@ test "support caches reuse validated supports and AC4 processes removals" {
     defer compiled.deinit();
     for ([_]Policy{ .cached, .ac4 }) |policy| {
         const options = Options{ .propagation = policy, .value_hints = true };
-        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        const bytes = try std.testing.allocator.alignedAlloc(
+            u8,
+            .@"16",
+            try Solver.size(&compiled, options),
+        );
         defer std.testing.allocator.free(bytes);
         const solver = try Solver.init(bytes, &compiled, options);
         try solver.setHints(&.{.{ .variable = 0, .value = 65 }});
@@ -99,7 +107,11 @@ test "undo invalidates AC4 and cached supports remain safe after failed hints" {
             .restriction_capacity = 1,
             .value_capacity = 1,
         };
-        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        const bytes = try std.testing.allocator.alignedAlloc(
+            u8,
+            .@"16",
+            try Solver.size(&compiled, options),
+        );
         defer std.testing.allocator.free(bytes);
         const solver = try Solver.init(bytes, &compiled, options);
         try solver.setHints(&.{.{ .variable = 0, .value = 0 }});
@@ -130,7 +142,11 @@ test "every observed propagation phase can be cancelled and reset without stale 
     defer compiled.deinit();
     for ([_]Policy{ .cached, .ac4 }) |policy| {
         const options = Options{ .propagation = policy, .value_hints = true };
-        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        const bytes = try std.testing.allocator.alignedAlloc(
+            u8,
+            .@"16",
+            try Solver.size(&compiled, options),
+        );
         defer std.testing.allocator.free(bytes);
         const solver = try Solver.init(bytes, &compiled, options);
         try solver.setHints(&.{.{ .variable = 0, .value = 2 }});
@@ -178,7 +194,10 @@ test "optional propagation workspace rejects disabled features and short buffers
         const required = try Solver.size(&compiled, options);
         const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", required);
         defer std.testing.allocator.free(bytes);
-        try std.testing.expectError(error.BufferTooSmall, Solver.init(bytes[0 .. required - 1], &compiled, options));
+        try std.testing.expectError(
+            error.BufferTooSmall,
+            Solver.init(bytes[0 .. required - 1], &compiled, options),
+        );
         const solver = try Solver.init(bytes, &compiled, options);
         try finish(solver, 1);
         try std.testing.expectEqual(.resource_limit, solver.state);

@@ -47,6 +47,78 @@ static void release(void *context, void *pointer, uint64_t bytes, uint32_t align
 #endif
 }
 
+static void check_policies(const fitset_allocator *allocator) {
+    fitset_builder *builder = NULL;
+    fitset_model *model = NULL;
+    uint32_t id;
+    const uint32_t domain[] = {0, 64};
+    const uint32_t pairs[][2] = {{0, 64}, {64, 0}};
+    assert(!fitset_builder_create(allocator, &builder));
+    assert(!fitset_add_universe(builder, 65, NULL, &id));
+    for (unsigned i = 0; i < 2; i++)
+        assert(!fitset_add_variable(builder, 0, domain, 2, 0, &id));
+    assert(!fitset_add_relation(builder, 0, 0, pairs, 2, &id));
+    assert(!fitset_add_binary(builder, 0, 1, id));
+    assert(!fitset_compile(builder, &model));
+    fitset_builder_destroy(builder);
+
+    const uint32_t policies[] = {0, FITSET_CACHED_SUPPORTS, FITSET_AC4};
+    for (unsigned i = 0; i < 3; i++) {
+        fitset_options options;
+        fitset_options_default(&options);
+        options.flags = policies[i] | FITSET_DOM_WDEG | FITSET_LAST_CONFLICT | FITSET_VALUE_HINTS;
+        options.trail_capacity = 32;
+        options.frame_capacity = 4;
+        options.restriction_capacity = 1;
+        options.value_capacity = 1;
+        uint64_t bytes;
+        uint32_t alignment;
+        uint32_t status = fitset_workspace_size(model, &options, &bytes, &alignment);
+        if (i && !(fitset_capabilities() & FITSET_CAP_AC4)) {
+            assert(status == FITSET_UNSUPPORTED_FEATURE);
+            continue;
+        }
+        assert(status == FITSET_OK);
+        void *workspace = allocate(NULL, bytes, alignment);
+        assert(workspace);
+        fitset_solver *solver = NULL;
+        assert(!fitset_solver_init(model, &options, workspace, bytes, &solver));
+        const fitset_hint hints[] = {{0, 64}, {1, 64}};
+        assert(!fitset_set_hints(solver, hints, 2));
+        assert(fitset_set_hints(solver, NULL, 1) == FITSET_INVALID_ARGUMENT);
+        const fitset_hint duplicate[] = {{0, 0}, {0, 64}};
+        assert(fitset_set_hints(solver, duplicate, 2) == FITSET_INVALID_ARGUMENT);
+
+        for (unsigned run = 0; run < 3; run++) {
+            fitset_metrics_record metrics = {.struct_size = sizeof(metrics)};
+            const unsigned before = live_allocations;
+            do {
+                uint64_t used;
+                assert(!fitset_step(solver, run ? 257 : 1, &used));
+                assert(!fitset_metrics(solver, &metrics));
+                assert(metrics.work < 100000);
+            } while (metrics.state == FITSET_RUNNING);
+            assert(live_allocations == before && metrics.state == FITSET_SOLVED);
+            uint32_t values[2];
+            uint64_t required;
+            assert(!fitset_read_values(solver, 0, 2, values, 2, &required));
+            assert(values[0] == (run == 1 ? 0 : 64));
+            assert(values[1] == (run == 1 ? 64 : 0));
+            const fitset_restriction pin = {0, 0, 1};
+            const uint32_t value = 0;
+            assert(!fitset_reset(solver,
+                run == 0 ? &pin : NULL,
+                run == 0 ? 1 : 0,
+                run == 0 ? &value : NULL,
+                run == 0 ? 1 : 0,
+                42));
+        }
+        fitset_solver_destroy(solver);
+        release(NULL, workspace, bytes, alignment);
+    }
+    fitset_model_destroy(model);
+}
+
 int main(void) {
     fitset_allocator allocator = {NULL, allocate, release};
     fitset_builder *builder = NULL;
@@ -76,6 +148,7 @@ int main(void) {
     void *workspace = allocate(NULL, bytes, alignment);
     fitset_solver *solver = NULL;
     assert(!fitset_solver_init(model, &options, workspace, bytes, &solver));
+    assert(fitset_set_hints(solver, NULL, 0) == FITSET_UNSUPPORTED_FEATURE);
 
     fitset_metrics_record metrics = {.struct_size = sizeof(metrics)};
     assert(!fitset_cancel(solver));
@@ -94,6 +167,7 @@ int main(void) {
     fitset_solver_destroy(solver);
     release(0, workspace, bytes, alignment);
     fitset_model_destroy(model);
+    check_policies(&allocator);
     assert(live_allocations == 0);
     return 0;
 }

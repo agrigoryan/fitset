@@ -9,11 +9,17 @@ scripts/zig build test --release=safe -Dprofile=wfc-count
 scripts/zig build wasm --release=safe
 scripts/zig build wasm --release=safe -Dwasm-growth=true
 scripts/zig build --release=safe -Dshared=true
+scripts/zig build wasm --release=small -Dadvanced-propagation=false
 ```
 
 The target CPU defaults to its baseline model. `-Dcpu` may override this; qualify such artifacts separately. The compiler selects its default backend; no backend/LTO override is used. Build metadata records the actual mode/profile/CPU in `share/fitset/build.json`.
 
 Default feature profile: `wfc-small`; alternatives: `core`, `wfc-count`. With no release flag, Zig builds Debug. Use `--release=safe`, `--release=small` or `--release=fast` to select an explicit optimized mode. `--prefix` controls the install destination; `-Dtarget` selects a target. Shipping-mode qualification is recorded separately.
+
+Cached-support and AC-4 propagation are included by default, with AC-3 remaining the default runtime
+policy. `-Dadvanced-propagation=false` excludes both advanced engines and clears their capability
+bits. Release Wasm strips debug information by default; use `-Dwasm-strip=false` to retain DWARF
+when debugging optimized builds. Debug builds retain it by default.
 
 Native artifacts install into `zig-out/lib` and headers into `zig-out/include`. Link one Fitset artifact per host; models created by one library instance belong to that instance. Source packages require the pinned compiler; prebuilt native consumers do not. On Apple hosts, static archives are repacked with Apple libtool via Python 3 because current Apple linkers reject Zig's archive-member alignment. Public checks and C exports are the same in every mode.
 
@@ -30,4 +36,4 @@ Run `python3 scripts/bootstrap-zig.py` to install the checksum-pinned compiler i
 
 Verification: `python3 scripts/qualify.py` runs all profiles in all four build modes with independent oracles and Wasm comparison. `python3 scripts/ci-consumers.py` tests installed static/shared CMake consumers. macOS measurements use `scripts/measure.py`; the runtime study uses `scripts/benchmark.py` with a count-enabled shared library selected by `FITSET_LIBRARY`. CI definitions exist for Linux, macOS and Windows; no hosted run is claimed until a remote is configured and a run succeeds.
 
-For a compiler upgrade, change `.zig-version`, `toolchain.json` and launcher/build metadata together; verify official checksums; rerun host gates, platform final links, source/C consumers, browser tests and footprint measurements before adopting it. Do not infer compatibility from a successful compiler invocation. System Zig was left unchanged; the current compiler is project-local.
+For a compiler upgrade, change `.zig-version`, `toolchain.json` and launcher/build metadata together; verify official checksums; rerun host gates, platform final links, source/C consumers, browser tests and footprint measurements before adopting it. Do not infer compatibility from a successful compiler invocation. A system installation is optional; `scripts/zig` prefers the pinned project-local compiler.
