@@ -1,0 +1,10 @@
+{
+  "commit": "f569ffe6bff6dca3939cfc8991260e508692686a",
+  "cpu": "Apple M4 Pro",
+  "zig": "0.16.0",
+  "mode": "ReleaseSafe",
+  "profile": "wfc-count",
+  "cpu_target": "baseline",
+  "notes": "Two serial passes, eleven batched samples, eight warmups; seed 42; reset plus solve with reused workspace. Same bench/kernel.zig driver as the prototype study.",
+  "benchmark_sha256": "518ef21beac55e268a7b7d9358c272e5aa02d49a3e7408fbdebb88efa5be62da"
+}

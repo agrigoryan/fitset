@@ -11,6 +11,49 @@ fn finish(solver: *Solver, quantum: u64) !void {
     }
 }
 
+test "asymmetric chains propagate in both directions after reset with self edges" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..4) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 0 } });
+    try builder.addBinary(0, 1, 0); // A <= B
+    try builder.addBinary(2, 1, 1); // C >= B, with the endpoints reversed
+    try builder.addBinary(3, 3, 2); // Only zero is on the diagonal.
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    // One entry per ordinary endpoint, two for the self edge; no duplicate scheduling.
+    try std.testing.expectEqual(@as(usize, 6), compiled.incidence.len);
+    for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
+        if (!@import("config").advanced_propagation and policy != .ac3) continue;
+        const options = Options{
+            .mode = .propagate,
+            .propagation = policy,
+            .restriction_capacity = 1,
+            .value_capacity = 1,
+        };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        var baseline_work: u64 = 0;
+        for ([_]u64{ 1, 7, 4096 }) |quantum| {
+            try solver.reset(&.{.{ .variable = 2, .values = &.{0} }}, 42);
+            try finish(solver, quantum);
+            try std.testing.expectEqual(.solved, solver.state);
+            try std.testing.expectEqualSlices(u64, &.{ 1, 1, 1, 1 }, solver.memory.domains);
+            if (baseline_work == 0) baseline_work = solver.work;
+            try std.testing.expectEqual(baseline_work, solver.work);
+
+            try solver.reset(&.{.{ .variable = 0, .values = &.{1} }}, 42);
+            try finish(solver, quantum);
+            try std.testing.expectEqual(.solved, solver.state);
+            try std.testing.expectEqualSlices(u64, &.{ 2, 2, 2, 1 }, solver.memory.domains);
+        }
+    }
+}
+
 test "multiword rectangular fixed points agree across propagation policies" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

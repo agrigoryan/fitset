@@ -10,6 +10,8 @@ The initial toolchain baseline is Zig 0.16.0. Standard-library utilities are imp
 
 [Performance study](./PERFORMANCE.md): native and Wasm measurements, small optimization
 prototypes, tradeoffs and reproduction commands.
+[Optimization results](./OPTIMIZATION-RESULTS.md) track subsequent implementation
+milestones and before/after verification.
 
 ## Research background
 

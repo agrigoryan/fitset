@@ -21,6 +21,8 @@ test "weighted degree uses active constraints once and last conflict overrides i
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(1, 2, 0);
     try builder.addBinary(1, 3, 0);
+    // Self edges do not contribute degree; ordinary edges count at either endpoint.
+    try builder.addBinary(1, 1, 0);
     var compiled = try builder.compile();
     defer compiled.deinit();
     const options = Options{

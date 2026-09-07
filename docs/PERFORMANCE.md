@@ -1,5 +1,8 @@
 # Performance study — 2026-09-07
 
+Historical prototype study. Subsequent implementation and fresh comparisons:
+[optimization results](./OPTIMIZATION-RESULTS.md).
+
 Directed arc scheduling is the best first optimization: less queue work, less model
 memory, and no new solver state. A small AC4 counter mask also looks worthwhile.
 Keep MRV and AC3 as defaults. Selection data structures need a separate evaluation.

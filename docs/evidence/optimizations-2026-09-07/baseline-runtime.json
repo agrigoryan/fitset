@@ -1,0 +1,551 @@
+{
+  "platform": "macOS-26.5-arm64-arm-64bit-Mach-O",
+  "library_sha256": "8a33c0dab8431df521e518b362c2cb4d01a001db91f377f0db33e0e370720f0d",
+  "profile": "wfc-count",
+  "mode": "ReleaseSafe",
+  "zig": "0.16.0",
+  "quantum": 257,
+  "notes": "Host-observed microseconds include ctypes overhead; bulk preparation and output checking measured separately. Incremental init and solver final validation included in solve. Desktop warm/cold samples, no thermal/mobile or hard-real-time guarantee. Default limits: 500000 work, 65536 trail entries, 1024 frames; greedy 0 trail/1 frame/2 retries.",
+  "fixtures": [
+    {
+      "fixture": "checkerboard-16",
+      "samples": 100,
+      "status_counts": {
+        "2": 100
+      },
+      "cold_first_solve_us": 107.458,
+      "measurements": {
+        "prepare_us": {
+          "median": 53.0,
+          "p95": 56.417,
+          "max": 81.625
+        },
+        "workspace_allocate_init_us": {
+          "median": 2.042,
+          "p95": 2.292,
+          "max": 4.792
+        },
+        "reset_us": {
+          "median": 0.542,
+          "p95": 0.625,
+          "max": 1.042
+        },
+        "solve_including_init_validation_us": {
+          "median": 109.5,
+          "p95": 116.792,
+          "max": 127.625
+        },
+        "copy_us": {
+          "median": 0.833,
+          "p95": 1.041,
+          "max": 1.5
+        },
+        "independent_validate_us": {
+          "median": 147.97899999999998,
+          "p95": 155.416,
+          "max": 170.875
+        },
+        "reset_cancel_us": {
+          "median": 0.791,
+          "p95": 0.875,
+          "max": 1.209
+        },
+        "destroy_us": {
+          "median": 6.666,
+          "p95": 7.125,
+          "max": 8.375
+        },
+        "quantum_max_us": {
+          "median": 1.25,
+          "p95": 1.625,
+          "max": 11.75
+        },
+        "model_bytes": {
+          "median": 31720.0,
+          "p95": 31720,
+          "max": 31720
+        },
+        "workspace_bytes": {
+          "median": 1607032.0,
+          "p95": 1607032,
+          "max": 1607032
+        },
+        "trail_peak": {
+          "median": 256.0,
+          "p95": 256,
+          "max": 256
+        },
+        "work": {
+          "median": 19763.0,
+          "p95": 19983,
+          "max": 20008
+        },
+        "decisions": {
+          "median": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "failures": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "restarts": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "fixture": "dense-8",
+      "samples": 100,
+      "status_counts": {
+        "2": 100
+      },
+      "cold_first_solve_us": 118.875,
+      "measurements": {
+        "prepare_us": {
+          "median": 40.6875,
+          "p95": 43.5,
+          "max": 66.458
+        },
+        "workspace_allocate_init_us": {
+          "median": 2.0,
+          "p95": 2.125,
+          "max": 2.292
+        },
+        "reset_us": {
+          "median": 0.541,
+          "p95": 0.584,
+          "max": 0.666
+        },
+        "solve_including_init_validation_us": {
+          "median": 110.0,
+          "p95": 116.875,
+          "max": 121.792
+        },
+        "copy_us": {
+          "median": 0.792,
+          "p95": 0.875,
+          "max": 1.125
+        },
+        "independent_validate_us": {
+          "median": 85.7915,
+          "p95": 91.791,
+          "max": 108.75
+        },
+        "reset_cancel_us": {
+          "median": 0.791,
+          "p95": 0.834,
+          "max": 1.041
+        },
+        "destroy_us": {
+          "median": 6.333,
+          "p95": 6.625,
+          "max": 14.375
+        },
+        "quantum_max_us": {
+          "median": 1.291,
+          "p95": 1.625,
+          "max": 11.708
+        },
+        "model_bytes": {
+          "median": 8888.0,
+          "p95": 8888,
+          "max": 8888
+        },
+        "workspace_bytes": {
+          "median": 1600280.0,
+          "p95": 1600280,
+          "max": 1600280
+        },
+        "trail_peak": {
+          "median": 64.0,
+          "p95": 64,
+          "max": 64
+        },
+        "work": {
+          "median": 18647.5,
+          "p95": 18673,
+          "max": 18677
+        },
+        "decisions": {
+          "median": 64.0,
+          "p95": 64,
+          "max": 64
+        },
+        "failures": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "restarts": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "fixture": "3d-4",
+      "samples": 100,
+      "status_counts": {
+        "2": 100
+      },
+      "cold_first_solve_us": 163.625,
+      "measurements": {
+        "prepare_us": {
+          "median": 42.041,
+          "p95": 48.916,
+          "max": 71.125
+        },
+        "workspace_allocate_init_us": {
+          "median": 2.042,
+          "p95": 2.25,
+          "max": 3.25
+        },
+        "reset_us": {
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 0.792
+        },
+        "solve_including_init_validation_us": {
+          "median": 146.10399999999998,
+          "p95": 157.0,
+          "max": 191.125
+        },
+        "copy_us": {
+          "median": 0.792,
+          "p95": 0.875,
+          "max": 1.417
+        },
+        "independent_validate_us": {
+          "median": 59.9165,
+          "p95": 66.459,
+          "max": 77.459
+        },
+        "reset_cancel_us": {
+          "median": 0.75,
+          "p95": 0.917,
+          "max": 1.416
+        },
+        "destroy_us": {
+          "median": 6.916,
+          "p95": 7.625,
+          "max": 11.833
+        },
+        "quantum_max_us": {
+          "median": 1.458,
+          "p95": 5.792,
+          "max": 13.0
+        },
+        "model_bytes": {
+          "median": 9752.0,
+          "p95": 9752,
+          "max": 9752
+        },
+        "workspace_bytes": {
+          "median": 1600600.0,
+          "p95": 1600600,
+          "max": 1600600
+        },
+        "trail_peak": {
+          "median": 168.0,
+          "p95": 176,
+          "max": 177
+        },
+        "work": {
+          "median": 23426.5,
+          "p95": 23865,
+          "max": 24291
+        },
+        "decisions": {
+          "median": 62.0,
+          "p95": 64,
+          "max": 64
+        },
+        "failures": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "restarts": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "fixture": "odd-greedy",
+      "samples": 100,
+      "status_counts": {
+        "5": 100
+      },
+      "cold_first_solve_us": 5.167,
+      "measurements": {
+        "prepare_us": {
+          "median": 24.667,
+          "p95": 28.75,
+          "max": 39.708
+        },
+        "workspace_allocate_init_us": {
+          "median": 1.958,
+          "p95": 2.042,
+          "max": 3.292
+        },
+        "reset_us": {
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 1.0
+        },
+        "solve_including_init_validation_us": {
+          "median": 2.917,
+          "p95": 3.125,
+          "max": 5.167
+        },
+        "copy_us": {
+          "median": 0.083,
+          "p95": 0.125,
+          "max": 0.208
+        },
+        "independent_validate_us": {
+          "median": 0.083,
+          "p95": 0.125,
+          "max": 0.167
+        },
+        "reset_cancel_us": {
+          "median": 0.75,
+          "p95": 0.791,
+          "max": 1.708
+        },
+        "destroy_us": {
+          "median": 5.75,
+          "p95": 5.917,
+          "max": 8.417
+        },
+        "quantum_max_us": {
+          "median": 1.208,
+          "p95": 1.333,
+          "max": 2.375
+        },
+        "model_bytes": {
+          "median": 1312.0,
+          "p95": 1312,
+          "max": 1312
+        },
+        "workspace_bytes": {
+          "median": 808.0,
+          "p95": 808,
+          "max": 808
+        },
+        "trail_peak": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "work": {
+          "median": 378.0,
+          "p95": 388,
+          "max": 393
+        },
+        "decisions": {
+          "median": 3.0,
+          "p95": 3,
+          "max": 3
+        },
+        "failures": {
+          "median": 3.0,
+          "p95": 3,
+          "max": 3
+        },
+        "restarts": {
+          "median": 2.0,
+          "p95": 2,
+          "max": 2
+        }
+      }
+    },
+    {
+      "fixture": "exact-quota",
+      "samples": 100,
+      "status_counts": {
+        "2": 100
+      },
+      "cold_first_solve_us": 121.625,
+      "measurements": {
+        "prepare_us": {
+          "median": 43.709,
+          "p95": 48.291,
+          "max": 57.833
+        },
+        "workspace_allocate_init_us": {
+          "median": 2.041,
+          "p95": 2.125,
+          "max": 2.625
+        },
+        "reset_us": {
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 0.75
+        },
+        "solve_including_init_validation_us": {
+          "median": 111.5,
+          "p95": 124.667,
+          "max": 136.0
+        },
+        "copy_us": {
+          "median": 0.833,
+          "p95": 0.916,
+          "max": 1.125
+        },
+        "independent_validate_us": {
+          "median": 43.6455,
+          "p95": 50.084,
+          "max": 58.25
+        },
+        "reset_cancel_us": {
+          "median": 0.791,
+          "p95": 0.875,
+          "max": 7.833
+        },
+        "destroy_us": {
+          "median": 7.291,
+          "p95": 7.625,
+          "max": 9.0
+        },
+        "quantum_max_us": {
+          "median": 1.708,
+          "p95": 6.416,
+          "max": 9.208
+        },
+        "model_bytes": {
+          "median": 9120.0,
+          "p95": 9120,
+          "max": 9120
+        },
+        "workspace_bytes": {
+          "median": 1600288.0,
+          "p95": 1600288,
+          "max": 1600288
+        },
+        "trail_peak": {
+          "median": 64.0,
+          "p95": 64,
+          "max": 64
+        },
+        "work": {
+          "median": 17469.0,
+          "p95": 19251,
+          "max": 19889
+        },
+        "decisions": {
+          "median": 48.0,
+          "p95": 56,
+          "max": 59
+        },
+        "failures": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "restarts": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "fixture": "contradictory-pins",
+      "samples": 100,
+      "status_counts": {
+        "3": 100
+      },
+      "cold_first_solve_us": 5.25,
+      "measurements": {
+        "prepare_us": {
+          "median": 38.209,
+          "p95": 43.792,
+          "max": 46.834
+        },
+        "workspace_allocate_init_us": {
+          "median": 2.0,
+          "p95": 2.542,
+          "max": 2.625
+        },
+        "reset_us": {
+          "median": 1.917,
+          "p95": 2.417,
+          "max": 21.042
+        },
+        "solve_including_init_validation_us": {
+          "median": 3.75,
+          "p95": 4.75,
+          "max": 6.416
+        },
+        "copy_us": {
+          "median": 0.084,
+          "p95": 0.125,
+          "max": 0.208
+        },
+        "independent_validate_us": {
+          "median": 0.084,
+          "p95": 0.125,
+          "max": 0.166
+        },
+        "reset_cancel_us": {
+          "median": 0.75,
+          "p95": 0.916,
+          "max": 1.25
+        },
+        "destroy_us": {
+          "median": 6.208,
+          "p95": 7.167,
+          "max": 8.25
+        },
+        "quantum_max_us": {
+          "median": 0.875,
+          "p95": 1.125,
+          "max": 1.959
+        },
+        "model_bytes": {
+          "median": 8456.0,
+          "p95": 8456,
+          "max": 8456
+        },
+        "workspace_bytes": {
+          "median": 1600280.0,
+          "p95": 1600280,
+          "max": 1600280
+        },
+        "trail_peak": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "work": {
+          "median": 656.0,
+          "p95": 656,
+          "max": 656
+        },
+        "decisions": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "failures": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "restarts": {
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    }
+  ]
+}

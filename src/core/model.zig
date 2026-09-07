@@ -363,8 +363,8 @@ pub const Model = struct {
         self.offsets = try self.allocator.alloc(usize, self.variables.items.len + 1);
         @memset(self.offsets, 0);
         for (self.binaries.items) |binary| {
-            self.offsets[binary.x + 1] += 2;
-            if (binary.y != binary.x) self.offsets[binary.y + 1] += 2;
+            self.offsets[binary.x + 1] += 1;
+            self.offsets[binary.y + 1] += 1;
         }
         for (self.counts.items) |count| {
             for (count.scope) |variable| self.offsets[variable + 1] += 1;
@@ -381,15 +381,12 @@ pub const Model = struct {
         defer self.allocator.free(cursor);
 
         for (self.binaries.items, 0..) |binary, index| {
-            for (0..2) |direction| {
-                const task: u32 = @intCast(index * 2 + direction);
-                self.incidence[cursor[binary.x]] = task;
-                cursor[binary.x] += 1;
-                if (binary.y != binary.x) {
-                    self.incidence[cursor[binary.y]] = task;
-                    cursor[binary.y] += 1;
-                }
-            }
+            // X <- Y loses support when Y shrinks; the reverse arc depends on X.
+            // A self constraint still needs both directions at its single endpoint.
+            self.incidence[cursor[binary.y]] = @intCast(index * 2);
+            cursor[binary.y] += 1;
+            self.incidence[cursor[binary.x]] = @intCast(index * 2 + 1);
+            cursor[binary.x] += 1;
         }
         for (self.counts.items, 0..) |count, index| {
             for (count.scope) |variable| {

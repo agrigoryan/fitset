@@ -144,7 +144,6 @@ pub fn tick(solver: anytype) void {
             const binaries = solver.model.binaries.items.len;
             if (task < binaries * 2) {
                 solver.selection.incidence += 1;
-                if (task % 2 != 0) return;
                 const binary = solver.model.binaries.items[task / 2];
                 if (binary.x != binary.y and solver.memory.cardinalities[binary.x] > 1 and
                     solver.memory.cardinalities[binary.y] > 1)
