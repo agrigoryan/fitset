@@ -1,5 +1,8 @@
 # Propagation optimization milestones
 
+Completed: all three milestones accepted after sequential comparisons and final
+qualification. See [implementation results](./OPTIMIZATION-RESULTS.md).
+
 Implement the candidates from [the performance study](./PERFORMANCE.md) sequentially.
 Keep the public API, bounded step work and allocation-free solve path unchanged.
 Work counts may change between implementations; quantum/platform determinism must hold.

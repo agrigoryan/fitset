@@ -5,7 +5,7 @@ Plan: [milestones](./OPTIMIZATION-PLAN.md). Prototype background:
 
 Measurements: Apple M4 Pro, Zig 0.16.0, ReleaseSafe, baseline CPU, `wfc-count`.
 Fresh native baseline at `f569ffe`; unchanged `bench/kernel.zig` driver, two serial
-passes per stage (three for milestone 2), eleven batched samples after eight warmups,
+passes per stage (three for milestones 2 and 3), eleven batched samples after eight warmups,
 seed 42. Times are medians of pass medians for reset plus solve in reused workspace. Small
 differences may be noise; these are not randomized trials or mobile measurements.
 Work counts measure primitives, not CPU-time percentages. All raw passes, source
@@ -65,7 +65,90 @@ regression failed before the mask, then passed: it observes actual skipped absen
 values, checks exact live counters after restoration, and repeats the solve after
 reset with different quanta.
 
-## Remaining milestone
+## Milestone 3: skip cleared domain bits
 
-Present-value scanning is next, compared against both predecessors. Final
-qualification will cover all build modes and installed consumers.
+Implemented on top of milestones 1 and 2 for AC3 and cached supports. Present
+values keep the existing fast path; absent values in two-value universes retain
+scalar advancement. Other absent values jump to the next set bit in the same word,
+or advance one empty word per tick. No additional persistent state or workspace.
+
+MRV/AC3 timings in microseconds:
+
+| Fixture | Before scanning | Final | Incremental speedup | Speedup vs baseline |
+| --- | ---: | ---: | ---: | ---: |
+| Checkerboard 16×16 | 48.7 | 48.4 | 1.00× | 1.14× |
+| Dense 65-value grid | 102.4 | 85.1 | 1.20× | 1.94× |
+| Equality 130-value chain | 168.6 | 156.0 | 1.08× | 1.29× |
+| Unsatisfiable clique | 20.2 | 17.6 | 1.15× | 1.76× |
+| Open 16×16 | 273.8 | 262.2 | 1.04× | 1.21× |
+| Open 32×32 | 2926.6 | 2877.7 | 1.02× | 1.11× |
+| Color 32×32 | 3375.3 | 3211.9 | 1.05× | 1.21× |
+
+The immediate predecessor's AC3 code was unchanged by milestone 2; its measured
+times still differ from milestone 1 because of run variability. A third scan pass
+checked first-fixture startup variability again (62.7 µs then 48.4 µs for the
+checkerboard); all three passes are retained and included. This avoids treating a
+single early sample as evidence of a tiny-domain regression. Small reported gains
+remain uncertain, particularly the open 32×32 incremental result.
+
+Validation: all 38 ReleaseSafe qualification commands passed. The new regression
+failed with scalar scanning, then passed with the optimization. It covers sizes
+2, 8, 64, 65, 130 and 193, empty words, final-word padding, AC3/cached fixed points,
+one-word-per-tick advancement and deterministic reset at quanta 1, 7 and 4096.
+
+## Final qualification and application measurements
+
+All 152 qualification commands passed across three profiles and four build modes,
+including enumeration oracles, limits, counts, policies, WFC, C ABI and native/Wasm
+determinism. Installed static and shared C17/C++17 consumers passed. An additional
+ten checks passed for AC3-only builds/propagation, Wasm policy parity and the raylib
+example's headless model checks. Formatting and diff checks passed. Mobile device
+execution and browser rendering performance were not rerun for these changes.
+
+The final native aggregate is faster than baseline in all 42 measured combinations,
+but small differences should not be interpreted as statistically established gains.
+MRV and AC3 remain the defaults; these mostly low-conflict fixtures do not justify
+changing solver policy. No API changes, dependencies, new solver state, or step-time
+allocations were introduced. The directed incidence change reduces model storage;
+the other two changes leave storage sizes unchanged.
+
+The WFC C ABI runtime benchmark was rerun with 100 seeds per fixture. Baseline below
+is the preceding same-day study's original-library run, preserved in the evidence
+folder; it was not rerun during these milestones. Median host-observed microseconds,
+including ctypes calls and incremental solver initialization/validation:
+
+| Fixture | Baseline | Final | Final p95 |
+| --- | ---: | ---: | ---: |
+| Checkerboard 16×16 | 109.5 | 100.3 | 116.3 |
+| Dense 8-value | 110.0 | 91.8 | 103.0 |
+| 3D, 4-value | 146.1 | 106.1 | 121.1 |
+| Exact quota | 111.5 | 109.6 | 128.7 |
+| Contradictory pins | 3.75 | 4.17 | 5.21 |
+| Odd cycle, greedy retries | 2.92 | 2.79 | 3.04 |
+
+The count-dominated quota fixture barely changes; early contradictory pins are
+slightly slower in this run. The optimizations do not improve every end-to-end
+measurement. Greedy retries end in LIMIT, not an UNSAT proof.
+
+Fresh before/after Wasm snapshot runs used the real example models, cached supports,
+Node/V8, three warmups and eleven samples; no rendering:
+
+| Model | Baseline reset + solve, ms | Final, ms | Speedup |
+| --- | ---: | ---: | ---: |
+| Roads, 280 cells | 0.804 | 0.518 | 1.55× |
+| Voxels, 700 cells | 0.497 | 0.389 | 1.28× |
+
+Final per-domain snapshot copies still cost about 0.129 ms and 0.278 ms respectively;
+bulk solved assignments take about 0.002 ms and 0.001 ms. Wrapper snapshot cost remains
+a separate application concern. This is one before/after Node study, not a browser
+FPS or mobile performance claim.
+
+Reproduce native timing with:
+
+```sh
+scripts/zig build benchmark --release=safe -Dprofile=wfc-count 2> native.jsonl
+```
+
+Use the commands in [the original study](./PERFORMANCE.md#reproduce) for WFC/Wasm
+measurements, rebuilding the selected artifact first. Qualification runs through
+`python3 scripts/qualify.py`; installed consumers through `python3 scripts/ci-consumers.py`.

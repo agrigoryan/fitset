@@ -87,6 +87,61 @@ test "multiword rectangular fixed points agree across propagation policies" {
     }
 }
 
+test "sparse revision skips empty words without crossing a word per tick" {
+    for ([_]u32{ 2, 8, 64, 65, 130, 193 }) |size| {
+        var builder = Model.init(std.testing.allocator);
+        defer builder.deinit();
+        _ = try builder.addUniverse(size, null);
+        _ = try builder.addVariable(0, &.{ 0, size - 1 });
+        _ = try builder.addVariable(0, &.{size - 1});
+        var pairs: [193][2]u32 = undefined;
+        for (pairs[0..size], 0..) |*pair, value| pair.* = .{ @intCast(value), @intCast(value) };
+        _ = try builder.addRelation(0, 0, pairs[0..size]);
+        try builder.addBinary(0, 1, 0);
+        var compiled = try builder.compile();
+        defer compiled.deinit();
+        for ([_]Policy{ .ac3, .cached }) |policy| {
+            if (!@import("config").advanced_propagation and policy != .ac3) continue;
+            const options = Options{ .mode = .propagate, .propagation = policy };
+            const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+            defer std.testing.allocator.free(bytes);
+            const solver = try Solver.init(bytes, &compiled, options);
+            var visits: usize = 0;
+            while (solver.state == .running) {
+                try std.testing.expect(solver.work < 1000000);
+                if (solver.phase == .arc_value and solver.value < size) {
+                    visits += 1;
+                    const next_word = @min((solver.value / 64 + 1) * 64, size);
+                    _ = solver.step(1);
+                    try std.testing.expect(solver.value <= next_word);
+                } else {
+                    _ = solver.step(1);
+                }
+            }
+            try std.testing.expectEqual(.solved, solver.state);
+            try std.testing.expectEqualSlices(u32, &.{ size - 1, size - 1 }, solver.memory.assignment);
+            for (compiled.variables.items) |variable| {
+                for (solver.memory.domains[variable.offset..][0..variable.words], 0..) |word, index| {
+                    const expected: u64 = if (index == (size - 1) / 64)
+                        @as(u64, 1) << @as(u6, @truncate(size - 1))
+                    else
+                        0;
+                    try std.testing.expectEqual(expected, word);
+                }
+            }
+            if (size > 64) try std.testing.expect(visits <= 2 * compiled.variables.items[0].words + 6);
+            const work = solver.work;
+            for ([_]u64{ 7, 4096 }) |quantum| {
+                try solver.reset(&.{}, 42);
+                try finish(solver, quantum);
+                try std.testing.expectEqual(.solved, solver.state);
+                try std.testing.expectEqual(work, solver.work);
+                try std.testing.expectEqualSlices(u32, &.{ size - 1, size - 1 }, solver.memory.assignment);
+            }
+        }
+    }
+}
+
 test "support caches reuse validated supports and AC4 processes removals" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

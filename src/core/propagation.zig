@@ -90,7 +90,7 @@ pub fn beginArc(solver: anytype) void {
     }
 }
 
-/// One row-word check or one value deletion. The default path preserves AC-3 work accounting.
+/// One bounded word examination or value deletion; empty domain words take one tick each.
 pub fn tick(solver: anytype) void {
     switch (solver.phase) {
         .init_propagation => {
@@ -124,14 +124,27 @@ pub fn tick(solver: anytype) void {
         },
         .arc_value => {
             const variable = solver.model.variables.items[solver.x];
-            if (solver.value >= solver.model.universes.items[variable.universe].size) {
+            const size = solver.model.universes.items[variable.universe].size;
+            if (solver.value >= size) {
                 solver.phase = .next_task;
                 return;
             }
             const bits = solver.memory.domains[variable.offset + solver.value / 64];
             if (bits & model.mask(solver.value) == 0) {
-                solver.value += 1;
-                return;
+                // Present values and two-value domains keep the cheap scalar path.
+                if (size <= 2) {
+                    solver.value += 1;
+                    return;
+                }
+                const shift: u6 = @truncate(solver.value);
+                const remaining = bits & (@as(u64, std.math.maxInt(u64)) << shift);
+                const word_start = solver.value / 64 * 64;
+                if (remaining == 0) {
+                    // Widen before advancing the last word of a u32-sized universe.
+                    solver.value = @intCast(@min(@as(u64, word_start) + 64, size));
+                    return;
+                }
+                solver.value = word_start + @as(u32, @ctz(remaining));
             }
             if (enabled and solver.options.propagation == .cached) {
                 const arc = solver.memory.propagation.arcs[solver.active];

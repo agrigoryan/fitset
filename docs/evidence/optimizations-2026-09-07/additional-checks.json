@@ -1,0 +1,110 @@
+[
+  {
+    "command": [
+      "scripts/zig",
+      "build",
+      "test",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dadvanced-propagation=false"
+    ],
+    "passed": true,
+    "seconds": 4.985,
+    "output": ""
+  },
+  {
+    "command": [
+      "scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dadvanced-propagation=false",
+      "-Dshared=true",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/optimization-ac3-only"
+    ],
+    "passed": true,
+    "seconds": 0.634,
+    "output": ""
+  },
+  {
+    "command": [
+      "scripts/zig",
+      "build",
+      "wasm",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dadvanced-propagation=false",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/optimization-ac3-only"
+    ],
+    "passed": true,
+    "seconds": 0.533,
+    "output": ""
+  },
+  {
+    "command": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "tests/boundaries.py"
+    ],
+    "passed": true,
+    "seconds": 0.238,
+    "output": "ABI invalid inputs/prefixes/short buffers and 100 propagation-oracle fixtures: PASS\nC callback allocation failure injection: 23 allocation positions PASS\n"
+  },
+  {
+    "command": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "tests/semantic.py"
+    ],
+    "passed": true,
+    "seconds": 0.081,
+    "output": "300 random models x 3 quanta: exact oracle/status/work agreement; limits PASS\nSatisfiable greedy failures and complete recovery to a low-weight value: PASS\n"
+  },
+  {
+    "command": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "tests/propagation.py"
+    ],
+    "passed": true,
+    "seconds": 0.088,
+    "output": "120 rectangular/multiword models x 1 engines x 2 quanta: exact reference fixed points\n"
+  },
+  {
+    "command": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "tests/policies.py"
+    ],
+    "passed": true,
+    "seconds": 0.16,
+    "output": "1280 policy/quantum runs: exact oracle and deterministic trace agreement\n"
+  },
+  {
+    "command": [
+      "/opt/homebrew/opt/python@3.14/bin/python3.14",
+      "tests/counts.py"
+    ],
+    "passed": true,
+    "seconds": 0.087,
+    "output": "250 mixed count/binary models x 3 quanta agree with enumeration\nWFC 2D/3D adjacency, sockets, periodic/self edges, mappings and greedy retries: PASS\nWFC exact tile quota: PASS\n"
+  },
+  {
+    "command": [
+      "node",
+      "tests/policies.mjs"
+    ],
+    "passed": true,
+    "seconds": 0.034,
+    "output": "Browser CSP policies, advisory hints, transactional errors and reset: PASS\n"
+  },
+  {
+    "command": [
+      "scripts/zig",
+      "build",
+      "test-raylib",
+      "--release=safe"
+    ],
+    "passed": true,
+    "seconds": 0.907,
+    "output": "Spectrum: 54 configurations, conflicting pins, domain reads and 100 resets PASS\n"
+  }
+]

@@ -1,0 +1,38 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/consumer
+[ 25%] Linking C executable fitset_c
+ld: warning: object file (/Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/lib/libfitset.a[2](compiler_rt.o)) was built for newer 'macOS' version (26.5) than being linked (26.0)
+ld: warning: object file (/Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/lib/libfitset.a[3](libfitset_zcu.o)) was built for newer 'macOS' version (26.5) than being linked (26.0)
+[ 50%] Built target fitset_c
+[ 75%] Linking CXX executable fitset_cpp
+ld: warning: object file (/Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/lib/libfitset.a[2](compiler_rt.o)) was built for newer 'macOS' version (26.5) than being linked (26.0)
+ld: warning: object file (/Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/lib/libfitset.a[3](libfitset_zcu.o)) was built for newer 'macOS' version (26.5) than being linked (26.0)
+[100%] Built target fitset_cpp
+Test project /Users/aram/devel/oss/fitset/zig-out/ci-consumers/static/consumer
+    Start 1: c_consumer
+1/2 Test #1: c_consumer .......................   Passed    0.19 sec
+    Start 2: cpp_layout
+2/2 Test #2: cpp_layout .......................   Passed    0.17 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.36 sec
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /Users/aram/devel/oss/fitset/zig-out/ci-consumers/shared/consumer
+[ 25%] Linking C executable fitset_c
+ld: warning: building for macOS-26.0, but linking with dylib '@rpath/libfitset.dylib' which was built for newer version 26.5
+[ 50%] Built target fitset_c
+[ 75%] Linking CXX executable fitset_cpp
+ld: warning: building for macOS-26.0, but linking with dylib '@rpath/libfitset.dylib' which was built for newer version 26.5
+[100%] Built target fitset_cpp
+Test project /Users/aram/devel/oss/fitset/zig-out/ci-consumers/shared/consumer
+    Start 1: c_consumer
+1/2 Test #1: c_consumer .......................   Passed    0.36 sec
+    Start 2: cpp_layout
+2/2 Test #2: cpp_layout .......................   Passed    0.17 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.52 sec
