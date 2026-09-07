@@ -1,0 +1,24 @@
+#include "fitset.h"
+#include <assert.h>
+#include <stdlib.h>
+static unsigned live;
+static void *allocate(void *ctx,uint64_t n,uint32_t align) {
+    (void)ctx; void *p=0;
+    if(posix_memalign(&p,align<sizeof(void*)?sizeof(void*):align,(size_t)n)) return 0;
+    live++; return p;
+}
+static void release(void *ctx,void *p,uint64_t n,uint32_t align) {
+    (void)ctx;(void)n;(void)align; if(p){live--;free(p);}
+}
+int main(void) {
+    fitset_allocator a={0,allocate,release}; fitset_builder *b=0; fitset_model *m=0;
+    assert(!fitset_builder_create(&a,&b)); uint32_t id;
+    assert(!fitset_add_universe(b,65,0,&id)); assert(id==0);
+    uint32_t values[]={0,64};
+    assert(!fitset_add_variable(b,0,values,2,0,&id));
+    uint32_t pairs[][2]={{0,64},{64,0}};
+    assert(!fitset_add_relation(b,0,0,pairs,2,&id));
+    assert(!fitset_add_binary(b,0,0,0));
+    assert(!fitset_compile(b,&m)); fitset_builder_destroy(b);
+    assert(fitset_model_variables(m)==1); fitset_model_destroy(m); assert(live==0);
+}

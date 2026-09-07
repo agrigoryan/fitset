@@ -15,3 +15,11 @@ Evidence records actual local results; cross-compilation is not device execution
 - Licensing: awaiting owner selection. No vendored implementation source.
 
 This milestone establishes the toolchain and foreign-call path, not a working solver. Public solver headers will be completed with their implementations. Feature/support claims require later full-library checks.
+
+## M1
+
+- Model universe/domain/relation construction, immutable snapshots and self-edge diagonal normalization implemented.
+- Allocation-failure injection covers every allocation in construction and compilation; Zig test allocator reports no leaks.
+- Checked workspace sizing: exact size, short buffer and arithmetic overflow tests pass.
+- C consumer compiles a model, destroys its builder, reads the independent model and destroys it with zero live callback allocations.
+- Headers expose the implemented model surface; solver surface follows in M2/M3.
