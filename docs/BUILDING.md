@@ -33,6 +33,13 @@ Run `scripts/zig build serve-examples --release=safe -Dprofile=wfc-count` for th
 only the Wasm dependency for the vanilla examples. The launcher uses Node; React/Svelte
 builds use locked npm dependencies. These tools are optional for library builds.
 
+For the native graphical C17 consumer, run
+`scripts/zig build run-raylib -Draylib-example=true --release=safe`.
+[Spectrum](../examples/raylib-spectrum/README.md) uses the public C header and
+statically links Fitset and raylib. `raylib-example` installs the executable;
+`test-raylib` runs its headless model checks without fetching raylib. The pinned
+raylib dependency is resolved only with the explicit opt-in flag.
+
 Licensing remains pending the owner's selection; local implementation and testing do not constitute authorization to publish a release.
 
 Build and package through the Zig graph:

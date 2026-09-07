@@ -43,7 +43,11 @@ after a default-prefix build, run `node examples/serve.mjs` from any directory, 
 serve the repository root with another HTTP server. Opening HTML via `file://`
 does not provide the required Wasm/module fetches.
 
-Existing native embedding examples: [C17 checkerboard](checkerboard.c),
+Native graphical example: [Spectrum — C17 + raylib](raylib-spectrum/README.md),
+a radio-channel allocation puzzle using the public C header and static Fitset.
+Run `scripts/zig build run-raylib -Draylib-example=true --release=safe`.
+
+Other native embedding examples: [C17 checkerboard](checkerboard.c),
 [Swift consumer](consumer.swift), and the [Android JNI smoke app](android/).
 Native and mobile package commands are in [Building Fitset](../docs/BUILDING.md).
 Recorded checks: [packaging and example evidence](../docs/evidence/EXAMPLES.md).

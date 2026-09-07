@@ -2,6 +2,7 @@ const std = @import("std");
 const native = @import("build/native.zig");
 const mobile = @import("build/mobile.zig");
 const web = @import("build/web.zig");
+const raylib = @import("build/raylib.zig");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
@@ -28,6 +29,11 @@ pub fn build(b: *std.Build) void {
     module.addOptions("config", native.options(b, settings, growth));
     const library = native.add(b, target, settings, if (shared) .dynamic else .static, archive_tool);
     native.install(b, b.getInstallStep(), library, settings, "");
+    const example_library = if (shared)
+        native.add(b, target, settings, .static, archive_tool)
+    else
+        library;
+    raylib.add(b, target, settings, example_library);
     const tests = b.addTest(.{ .root_module = module });
     const test_step = b.step("test", "Run native and build-tool tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
