@@ -1,6 +1,6 @@
 """ctypes fixture for independent semantic tests, with tracked host allocations."""
 import ctypes as C
-import pathlib
+import pathlib,os,sys
 root=pathlib.Path(__file__).resolve().parents[1]
 U=C.c_uint32; Q=C.c_uint64; P=C.c_void_p
 ALLOC=C.CFUNCTYPE(P,P,Q,U); FREE=C.CFUNCTYPE(None,P,P,Q,U)
@@ -10,7 +10,7 @@ class Options(C.Structure):
 class Metrics(C.Structure):
     _fields_=[(x,U) for x in ['struct_size','abi_version','state','reason']]+[(x,Q) for x in ['work','decisions','failures','trail_peak']]+[(x,U) for x in ['restarts','reserved']]
 Pair=U*2
-lib=C.CDLL(str(root/'zig-out/shared/lib/libfitset.dylib'))
+lib=C.CDLL(os.environ.get('FITSET_LIBRARY',str(root/('zig-out/shared/lib/libfitset.dylib' if sys.platform=='darwin' else 'zig-out/packages/linux-arm64/shared/lib/libfitset.so'))))
 def bind(name,args,ret=U):
     f=getattr(lib,'fitset_'+name);f.argtypes=args;f.restype=ret;return f
 bind('builder_create',[C.POINTER(Allocator),C.POINTER(P)])

@@ -10,8 +10,11 @@ pub fn build(b: *std.Build) void {
     opts.addOption(bool, "wfc", profile != .core);
     const module = b.addModule("fitset", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
     module.addOptions("config", opts);
+    if (target.result.os.tag == .linux) module.pic = true;
     const linkage: std.builtin.LinkMode = if (b.option(bool, "shared", "Build shared library") orelse false) .dynamic else .static;
     const lib = b.addLibrary(.{ .name = "fitset", .root_module = module, .linkage = linkage });
+    lib.bundle_compiler_rt = true;
+    b.installFile("include/module.modulemap", "include/module.modulemap");
     b.installFile("include/fitset.h", "include/fitset.h");
     b.installFile("include/fitset_wfc.h", "include/fitset_wfc.h");
     if (@import("builtin").os.tag == .macos and target.result.os.tag.isDarwin() and linkage == .static) {

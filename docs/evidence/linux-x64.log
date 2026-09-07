@@ -1,0 +1,4 @@
+300 random models x 3 quanta: exact oracle/status/work agreement; limits PASS
+250 mixed count/binary models x 3 quanta agree with enumeration
+WFC 2D/3D adjacency, sockets, periodic/self edges, mappings and greedy retries: PASS
+WFC exact tile quota: PASS

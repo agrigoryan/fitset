@@ -1,0 +1,301 @@
+[
+  {
+    "check": "macos-arm64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=aarch64-macos.13.0",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/macos-arm64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "macos-arm64-shared",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dshared=true",
+      "-Dtarget=aarch64-macos.13.0",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/macos-arm64/shared"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "windows-x64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=x86_64-windows-msvc",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/windows-x64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "windows-x64-shared",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dshared=true",
+      "-Dtarget=x86_64-windows-msvc",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/windows-x64/shared"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-device-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=aarch64-ios.15.0",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-device"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-device-consumer",
+    "command": [
+      "xcrun",
+      "--sdk",
+      "iphoneos",
+      "clang",
+      "-target",
+      "arm64-apple-ios15.0",
+      "-isysroot",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.4.sdk",
+      "-Iinclude",
+      "tests/model.c",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-device/lib/libfitset.a",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-device/consumer"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-simulator-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=aarch64-ios.15.0-simulator",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-simulator"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-simulator-consumer",
+    "command": [
+      "xcrun",
+      "--sdk",
+      "iphonesimulator",
+      "clang",
+      "-target",
+      "arm64-apple-ios15.0-simulator",
+      "-isysroot",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.4.sdk",
+      "-Iinclude",
+      "tests/model.c",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-simulator/lib/libfitset.a",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/ios-simulator/consumer"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "linux-arm64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=aarch64-linux-gnu.2.36",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/linux-arm64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "linux-arm64-shared",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dshared=true",
+      "-Dtarget=aarch64-linux-gnu.2.36",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/linux-arm64/shared"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-arm64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=aarch64-linux-android",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-arm64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-arm64-consumer",
+    "command": [
+      "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android26-clang",
+      "-Iinclude",
+      "tests/model.c",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-arm64/lib/libfitset.a",
+      "-Wl,-z,max-page-size=16384",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-arm64/consumer"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-arm64-shared",
+    "command": [
+      "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android26-clang",
+      "-shared",
+      "-Wl,--whole-archive",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-arm64/lib/libfitset.a",
+      "-Wl,--no-whole-archive",
+      "-Wl,-z,max-page-size=16384",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-arm64/lib/libfitset.so"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "linux-x64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=x86_64-linux-gnu.2.36",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/linux-x64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "linux-x64-shared",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dshared=true",
+      "-Dtarget=x86_64-linux-gnu.2.36",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/linux-x64/shared"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-x64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=x86_64-linux-android",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-x64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-x64-consumer",
+    "command": [
+      "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android26-clang",
+      "-Iinclude",
+      "tests/model.c",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-x64/lib/libfitset.a",
+      "-Wl,-z,max-page-size=16384",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-x64/consumer"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-x64-shared",
+    "command": [
+      "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android26-clang",
+      "-shared",
+      "-Wl,--whole-archive",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-x64/lib/libfitset.a",
+      "-Wl,--no-whole-archive",
+      "-Wl,-z,max-page-size=16384",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/android-x64/lib/libfitset.so"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "macos-x64-static",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dtarget=x86_64-macos.13.0",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/macos-x64"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "macos-x64-shared",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build",
+      "--release=safe",
+      "-Dprofile=wfc-count",
+      "-Dshared=true",
+      "-Dtarget=x86_64-macos.13.0",
+      "--prefix",
+      "/Users/aram/devel/oss/fitset/zig-out/packages/macos-x64/shared"
+    ],
+    "passed": true,
+    "output": ""
+  }
+]

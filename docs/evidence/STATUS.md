@@ -67,3 +67,14 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Safari WebDriver probe is blocked by Safari's disabled Allow Remote Automation setting; exact response is retained in safari.json. This is not a Safari pass.
 - Firefox and physical mobile browser qualification remain pending.
 - Firefox 153 (Playwright 1.62.0 build) now passes the real-browser main-thread/worker fixture without cross-origin isolation; see firefox-worker.json. Physical mobile browsers remain unqualified.
+
+## M7
+
+- Native static/shared builds prepared for macOS ARM64/x64, Linux ARM64/x64 and Windows x64. Android ARM64/x64 and iOS ARM64 device/simulator static artifacts are built and final-linked with their platform toolchains.
+- Static libraries bundle required compiler support routines; PIC is enabled for Linux/Android embedding. These fix actual missing-stack-probe and Android PIE/shared-link failures.
+- Linux ARM64 and x64 containers execute the C fixture and 550-model semantic/count oracle suite. x64 uses container emulation on the ARM64 host; see linux-arm64.log and linux-x64.log.
+- macOS x64 C consumer executes under Rosetta. ARM64 C/C++/Python/Go/Java JNI consumers execute locally; Go/JNI now also execute the model/step/cancel/reset/teardown C fixture.
+- CMake imported-target C consumer and C++ ABI-layout consumer pass.
+- XCFramework contains distinct device/simulator libraries and C module headers. Swift imports the packaged module and executes the C lifecycle fixture on iOS 26.4 simulator; see ios-simulator.json. No physical iOS device was available.
+- Android 16 ARM64 emulator executes a JNI Activity with native model and WFC work on a host executor; result PASS. The signed development APK passes 16 KiB zip alignment; ELF LOAD alignment is 0x4000. The running emulator uses 4096-byte pages, so 16 KiB runtime and physical-device checks remain open. See android-app.json.
+- Windows artifacts cross-compile; MSVC consumer execution still requires a Windows runner. No remote repository/CI run is claimed.

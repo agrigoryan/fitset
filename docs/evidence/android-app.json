@@ -1,0 +1,13 @@
+{
+  "built": true,
+  "apk_16k_alignment": true,
+  "elf_loads": [
+    "  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x0025fc 0x0025fc R   0x4000",
+    "  LOAD           0x0025fc 0x00000000000065fc 0x00000000000065fc 0x008cf4 0x008cf4 R E 0x4000",
+    "  LOAD           0x00b2f0 0x00000000000132f0 0x00000000000132f0 0x0002f0 0x000d10 RW  0x4000",
+    "  LOAD           0x00b5e0 0x00000000000175e0 0x00000000000175e0 0x000000 0x000004 RW  0x4000"
+  ],
+  "emulator_page_size": "4096",
+  "executed": true,
+  "log": "--------- beginning of main\n09-06 23:29:15.083  5491  5562 I FitsetSmoke: PASS native model and WFC\n"
+}

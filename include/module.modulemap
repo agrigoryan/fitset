@@ -1,0 +1,5 @@
+module Fitset {
+    header "fitset.h"
+    header "fitset_wfc.h"
+    export *
+}

@@ -20,3 +20,7 @@ Native Zig consumers import module `fitset` via build.zig. The public C API is i
 `examples/checkerboard.c` demonstrates native WFC. `bindings/web/README.md` documents the browser package and worker protocol. Research reports describe other libraries and historical proposals, not current Fitset support.
 
 Licensing remains pending the owner's selection; local implementation and testing do not constitute authorization to publish a release.
+
+Native packaging: `python3 scripts/package-native.py` builds the target matrix on macOS with Apple SDKs/Android NDK installed. It emits imported CMake targets. `scripts/apple-package.py` creates the XCFramework and runs a Swift simulator consumer. `scripts/android-package.py` builds a development-only JNI APK with SDK build-tools 36.0.0; set `FITSET_ANDROID_SERIAL` to an unlocked test emulator. These scripts create local artifacts; they do not publish packages.
+
+Run `python3 scripts/bootstrap-zig.py` to install the checksum-pinned compiler into `.tools`. Python 3.12+ and curl are build/verification tools, not library runtime dependencies.

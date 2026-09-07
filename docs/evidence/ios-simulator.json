@@ -1,0 +1,6 @@
+{
+  "executed": true,
+  "runtime": "iOS 26.4 simulator",
+  "consumer": "Swift importing XCFramework headers and executing C lifecycle fixture",
+  "output": "Swift/C model, solver and lifecycle: PASS\n"
+}
