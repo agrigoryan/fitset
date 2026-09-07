@@ -13,6 +13,9 @@ prototypes, tradeoffs and reproduction commands.
 [Optimization results](./OPTIMIZATION-RESULTS.md) track subsequent implementation
 milestones and before/after verification.
 
+[Game concepts research](./research/GAME-CONCEPTS-RESEARCH.md): mobile/web puzzle demand,
+mechanics, proposed concepts and Fitset feasibility.
+
 ## Research background
 
 These reports preserve earlier evaluations and source citations. Their language choices, recommendations and historical status statements do not override the Zig TDD. Measurements concern the evaluated libraries, not an implemented Fitset library.
