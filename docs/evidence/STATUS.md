@@ -23,3 +23,12 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Checked workspace sizing: exact size, short buffer and arithmetic overflow tests pass.
 - C consumer compiles a model, destroys its builder, reads the independent model and destroys it with zero live callback allocations.
 - Headers expose the implemented model surface; solver surface follows in M2/M3.
+
+## M2 and M1 consumer follow-up
+
+- Seven Zig tests pass in Debug and ReleaseSafe, including asymmetric 65-value propagation with quanta 1/7/10000 and equal work totals.
+- C model/solver consumer now links and executes: independent model lifetime, root contradiction, bounded steps, no step allocations and leak-free teardown.
+- Full C ABI exports are explicitly retained; the earlier M1 commit's consumer-pass note was premature. Its first link failed on Mach-O archive alignment and missing exports; both are fixed and the consumer was rerun successfully here.
+- Apple archives are extracted and repacked with Apple libtool, restoring object read permissions and proper alignment. Repacking the malformed archive directly produced an empty archive; the regression consumer catches this.
+- Panic policy traps without logging or OS dependencies. Native and Wasm use the same explicit export surface; fixed-memory Node smoke passes with no imports.
+- Static and shared C/C++/Python/Go/JNI smoke rerun successfully after the export fix.

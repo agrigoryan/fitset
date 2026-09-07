@@ -67,26 +67,26 @@ pub fn slice(comptime T: type, p: ?[*]const T, n: u64) ![]const T {
     if (n == 0) return &.{};
     return (p orelse return error.InvalidArgument)[0..@intCast(n)];
 }
-pub export fn fitset_builder_create(cb: ?*const Callbacks, out: ?*?*Handle) u32 {
+pub fn fitset_builder_create(cb: ?*const Callbacks, out: ?*?*Handle) callconv(.c) u32 {
     const dst = out orelse return status(error.InvalidArgument);
     dst.* = null;
     dst.* = create((cb orelse return status(error.InvalidArgument)).*) catch |e| return status(e);
     return 0;
 }
-pub export fn fitset_builder_destroy(h: ?*Handle) void {
+pub fn fitset_builder_destroy(h: ?*Handle) callconv(.c) void {
     if (h) |p| destroy(p);
 }
-pub export fn fitset_model_destroy(h: ?*Handle) void {
+pub fn fitset_model_destroy(h: ?*Handle) callconv(.c) void {
     if (h) |p| destroy(p);
 }
-pub export fn fitset_add_universe(h: ?*Handle, n: u32, weights: ?[*]const u32, out: ?*u32) u32 {
+pub fn fitset_add_universe(h: ?*Handle, n: u32, weights: ?[*]const u32, out: ?*u32) callconv(.c) u32 {
     const p = h orelse return status(error.InvalidArgument);
     const dst = out orelse return status(error.InvalidArgument);
     if (p.compiled) return status(error.BadState);
     dst.* = p.model.addUniverse(n, if (weights) |w| w[0..n] else null) catch |e| return status(e);
     return 0;
 }
-pub export fn fitset_add_variable(h: ?*Handle, u: u32, values: ?[*]const u32, len: u64, full: u32, out: ?*u32) u32 {
+pub fn fitset_add_variable(h: ?*Handle, u: u32, values: ?[*]const u32, len: u64, full: u32, out: ?*u32) callconv(.c) u32 {
     const p = h orelse return status(error.InvalidArgument);
     const dst = out orelse return status(error.InvalidArgument);
     if (p.compiled) return status(error.BadState);
@@ -95,7 +95,7 @@ pub export fn fitset_add_variable(h: ?*Handle, u: u32, values: ?[*]const u32, le
     dst.* = p.model.addVariable(u, if (full == 1) null else v) catch |e| return status(e);
     return 0;
 }
-pub export fn fitset_add_relation(h: ?*Handle, x: u32, y: u32, pairs: ?[*]const [2]u32, len: u64, out: ?*u32) u32 {
+pub fn fitset_add_relation(h: ?*Handle, x: u32, y: u32, pairs: ?[*]const [2]u32, len: u64, out: ?*u32) callconv(.c) u32 {
     const p = h orelse return status(error.InvalidArgument);
     const dst = out orelse return status(error.InvalidArgument);
     if (p.compiled) return status(error.BadState);
@@ -103,13 +103,13 @@ pub export fn fitset_add_relation(h: ?*Handle, x: u32, y: u32, pairs: ?[*]const 
     dst.* = p.model.addRelation(x, y, v) catch |e| return status(e);
     return 0;
 }
-pub export fn fitset_add_binary(h: ?*Handle, x: u32, y: u32, r: u32) u32 {
+pub fn fitset_add_binary(h: ?*Handle, x: u32, y: u32, r: u32) callconv(.c) u32 {
     const p = h orelse return status(error.InvalidArgument);
     if (p.compiled) return status(error.BadState);
     p.model.addBinary(x, y, r) catch |e| return status(e);
     return 0;
 }
-pub export fn fitset_compile(h: ?*Handle, out: ?*?*Handle) u32 {
+pub fn fitset_compile(h: ?*Handle, out: ?*?*Handle) callconv(.c) u32 {
     const dst = out orelse return status(error.InvalidArgument);
     dst.* = null;
     const p = h orelse return status(error.InvalidArgument);
@@ -123,6 +123,12 @@ pub export fn fitset_compile(h: ?*Handle, out: ?*?*Handle) u32 {
     dst.* = c;
     return 0;
 }
-pub export fn fitset_model_variables(h: ?*const Handle) u32 {
+pub fn fitset_model_variables(h: ?*const Handle) callconv(.c) u32 {
     return if (h) |p| @intCast(p.model.variables.items.len) else 0;
+}
+pub fn fitset_abi_version() callconv(.c) u32 {
+    return 1;
+}
+pub fn fitset_capabilities() callconv(.c) u32 {
+    return 1 | (if (@import("config").wfc) @as(u32, 2) else 0) | (if (@import("config").count) @as(u32, 4) else 0);
 }

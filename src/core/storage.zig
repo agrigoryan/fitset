@@ -17,6 +17,7 @@ pub const Trail = struct { word: usize, old: u64, variable: u32 };
 pub const Frame = struct { variable: u32, value: u32, marker: usize, alternative: bool };
 pub const Restriction = struct { variable: u32, offset: u32, len: u32 };
 pub const Storage = struct {
+    assignment: []u32,
     domains: []u64,
     cardinalities: []u32,
     queue: []u32,
@@ -27,6 +28,7 @@ pub const Storage = struct {
     values: []u32,
     pub fn layout(l: *Layout, m: *const md.Model, o: Options) !Storage {
         return .{
+            .assignment = try l.take(u32, m.variables.items.len),
             .domains = try l.take(u64, m.domains.items.len),
             .cardinalities = try l.take(u32, m.variables.items.len),
             .queue = try l.take(u32, m.tasks()),

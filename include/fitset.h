@@ -27,6 +27,32 @@ uint32_t fitset_add_binary(fitset_builder *, uint32_t x, uint32_t y, uint32_t re
 uint32_t fitset_compile(fitset_builder *, fitset_model **);
 void fitset_model_destroy(fitset_model *);
 uint32_t fitset_model_variables(const fitset_model *);
+typedef struct fitset_solver fitset_solver;
+typedef struct fitset_options {
+    uint32_t struct_size, abi_version, mode, flags;
+    uint64_t seed, work_limit, decision_limit;
+    uint32_t trail_capacity, frame_capacity, restarts, restriction_capacity, value_capacity, reserved;
+} fitset_options;
+typedef struct fitset_metrics_record {
+    uint32_t struct_size, abi_version, state, reason;
+    uint64_t work, decisions, failures, trail_peak;
+    uint32_t restarts, reserved;
+} fitset_metrics_record;
+enum { FITSET_PROPAGATE=0, FITSET_COMPLETE=1, FITSET_GREEDY=2 };
+enum { FITSET_RANDOM_TIES=1, FITSET_WEIGHTED=2 };
+enum { FITSET_RUNNING=0, FITSET_STABLE=1, FITSET_SOLVED=2, FITSET_UNSAT=3,
+       FITSET_ATTEMPT_FAILED=4, FITSET_LIMIT_REACHED=5, FITSET_RESOURCE_LIMIT=6,
+       FITSET_CANCELLED=7, FITSET_INTERNAL_ERROR=8 };
+void fitset_options_default(fitset_options *);
+uint32_t fitset_workspace_size(const fitset_model *, const fitset_options *, uint64_t *bytes, uint32_t *alignment);
+uint32_t fitset_solver_init(const fitset_model *, const fitset_options *, void *workspace, uint64_t bytes, fitset_solver **);
+/* No allocation in step. Model/workspace outlive solver; same-solver calls never overlap. */
+uint32_t fitset_step(fitset_solver *, uint64_t quantum, uint64_t *consumed);
+uint32_t fitset_cancel(fitset_solver *);
+void fitset_solver_destroy(fitset_solver *);
+uint32_t fitset_metrics(const fitset_solver *, fitset_metrics_record *);
+uint32_t fitset_read_values(const fitset_solver *, uint32_t start, uint64_t count, uint32_t *out, uint64_t capacity, uint64_t *required);
+uint32_t fitset_read_domain(const fitset_solver *, uint32_t variable, uint64_t *out, uint64_t capacity, uint64_t *required);
 uint32_t fitset_abi_version(void);
 uint32_t fitset_capabilities(void);
 #ifdef __cplusplus

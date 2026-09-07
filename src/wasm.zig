@@ -1,3 +1,4 @@
+pub const panic = @import("panic.zig").handler;
 const root = @import("root.zig");
 const Heap = root.Heap;
 var storage: [8 * 1024 * 1024]u8 align(256) = undefined;
@@ -19,7 +20,4 @@ pub export fn fitset_wasm_alloc(len: u32) u32 {
 pub export fn fitset_wasm_free(ptr: u32, len: u32) void {
     if (ptr == 0 or len == 0) return;
     allocator().free(@as([*]u8, @ptrFromInt(ptr))[0..len]);
-}
-comptime {
-    @import("std").testing.refAllDecls(root);
 }

@@ -10,8 +10,14 @@ pub fn build(b: *std.Build) void {
     module.addOptions("config", opts);
     const linkage: std.builtin.LinkMode = if (b.option(bool, "shared", "Build shared library") orelse false) .dynamic else .static;
     const lib = b.addLibrary(.{ .name = "fitset", .root_module = module, .linkage = linkage });
-    lib.installHeader(b.path("include/fitset.h"), "fitset.h");
-    b.installArtifact(lib);
+    b.installFile("include/fitset.h", "include/fitset.h");
+    if (@import("builtin").os.tag == .macos and target.result.os.tag.isDarwin() and linkage == .static) {
+        const archive = b.addSystemCommand(&.{"python3"});
+        archive.addFileArg(b.path("scripts/apple-archive.py"));
+        archive.addArtifactArg(lib);
+        const repacked = archive.addOutputFileArg("libfitset.a");
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(repacked, .lib, "libfitset.a").step);
+    } else b.installArtifact(lib);
     const tests = b.addTest(.{ .root_module = module });
     const run = b.addRunArtifact(tests);
     b.step("test", "Run native tests").dependOn(&run.step);

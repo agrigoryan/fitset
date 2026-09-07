@@ -20,5 +20,17 @@ int main(void) {
     assert(!fitset_add_relation(b,0,0,pairs,2,&id));
     assert(!fitset_add_binary(b,0,0,0));
     assert(!fitset_compile(b,&m)); fitset_builder_destroy(b);
-    assert(fitset_model_variables(m)==1); fitset_model_destroy(m); assert(live==0);
+    assert(fitset_model_variables(m)==1);
+    fitset_options options; fitset_options_default(&options); options.mode=FITSET_PROPAGATE;
+    uint64_t bytes; uint32_t alignment;
+    assert(!fitset_workspace_size(m,&options,&bytes,&alignment));
+    void *workspace=allocate(0,bytes,alignment); fitset_solver *solver=0;
+    assert(!fitset_solver_init(m,&options,workspace,bytes,&solver));
+    fitset_metrics_record metrics={.struct_size=sizeof(metrics)};
+    const unsigned before=live;
+    do { uint64_t used; assert(!fitset_step(solver,1,&used)); assert(used<=1);
+         assert(!fitset_metrics(solver,&metrics)); } while(metrics.state==FITSET_RUNNING);
+    assert(metrics.state==FITSET_UNSAT); assert(live==before);
+    fitset_solver_destroy(solver); release(0,workspace,bytes,alignment);
+    fitset_model_destroy(m); assert(live==0);
 }
