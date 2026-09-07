@@ -227,7 +227,8 @@ pub fn fitset_abi_version() callconv(.c) u32 {
 pub fn fitset_capabilities() callconv(.c) u32 {
     const wfc: u32 = if (@import("config").wfc) 2 else 0;
     const count: u32 = if (@import("config").count) 4 else 0;
-    return 1 | wfc | count;
+    const propagation: u32 = if (@import("config").advanced_propagation) 8 | 16 else 0;
+    return 1 | wfc | count | propagation;
 }
 
 pub fn fitset_add_count(

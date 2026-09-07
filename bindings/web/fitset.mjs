@@ -362,6 +362,13 @@ export class Fitset {
       flags = (flags & ~8) | (options.lastConflict ? 8 : 0);
     }
     if (options.valueHints || options.hints !== undefined) flags |= 16;
+    if (options.propagation !== undefined) {
+      const policies = { ac3: 0, cached: 32, ac4: 64 };
+      if (!Object.hasOwn(policies, options.propagation)) {
+        throw new RangeError("Unknown propagation policy");
+      }
+      flags = (flags & ~96) | policies[options.propagation];
+    }
     return this.#scope((allocate) => {
       const optionsPointer = allocate(64);
       const out = allocate(4);

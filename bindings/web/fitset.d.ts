@@ -12,6 +12,7 @@ export interface Options {
   flags?: number;
   variableOrder?: "mrv" | "dom/wdeg";
   lastConflict?: boolean;
+  propagation?: "ac3" | "cached" | "ac4";
   /** Reserves a hint map; supplying hints also enables it. */
   valueHints?: boolean;
   hints?: { variable: number; value: number }[];

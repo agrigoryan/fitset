@@ -29,8 +29,13 @@ pub fn options(pointer: ?*const Options) !storage.Options {
         const len = @min(supplied.struct_size, @sizeOf(Options));
         @memcpy(std.mem.asBytes(&decoded)[0..len], @as([*]const u8, @ptrCast(supplied))[0..len]);
     }
-    if (decoded.flags & ~@as(u32, 31) != 0 or decoded.mode > 2 or decoded.reserved != 0) {
+    if (decoded.flags & ~@as(u32, 127) != 0 or decoded.mode > 2 or decoded.reserved != 0 or
+        decoded.flags & 96 == 96)
+    {
         return error.InvalidArgument;
+    }
+    if (!@import("config").advanced_propagation and decoded.flags & 96 != 0) {
+        return error.UnsupportedFeature;
     }
     return .{
         .mode = @enumFromInt(decoded.mode),
@@ -39,6 +44,7 @@ pub fn options(pointer: ?*const Options) !storage.Options {
         .variable_order = if (decoded.flags & 4 != 0) .dom_wdeg else .mrv,
         .last_conflict = decoded.flags & 8 != 0,
         .value_hints = decoded.flags & 16 != 0,
+        .propagation = if (decoded.flags & 64 != 0) .ac4 else if (decoded.flags & 32 != 0) .cached else .ac3,
         .seed = decoded.seed,
         .work_limit = decoded.work_limit,
         .decision_limit = decoded.decision_limit,

@@ -1,0 +1,186 @@
+const std = @import("std");
+const Model = @import("model.zig").Model;
+const Solver = @import("solver.zig").Solver;
+const Options = @import("storage.zig").Options;
+const Policy = @import("propagation.zig").Policy;
+
+fn finish(solver: *Solver, quantum: u64) !void {
+    while (solver.state == .running) {
+        _ = solver.step(quantum);
+        try std.testing.expect(solver.work < 1000000);
+    }
+}
+
+test "multiword rectangular fixed points agree across propagation policies" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(131, null);
+    _ = try builder.addUniverse(66, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addVariable(1, &.{ 0, 65 });
+    var pairs: [131][2]u32 = undefined;
+    for (&pairs, 0..) |*pair, index| pair.* = .{ @intCast(index), @intCast(@min(index, 65)) };
+    _ = try builder.addRelation(0, 1, &pairs);
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    var baseline: [5]u64 = undefined;
+    for ([_]Policy{ .ac3, .cached, .ac4 }, 0..) |policy, index| {
+        const options = Options{ .mode = .propagate, .propagation = policy };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try finish(solver, 1);
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expectEqual(@as(u32, 67), solver.memory.cardinalities[0]);
+        try std.testing.expectEqual(@as(u32, 2), solver.memory.cardinalities[1]);
+        if (index == 0) @memcpy(&baseline, solver.memory.domains);
+        try std.testing.expectEqualSlices(u64, &baseline, solver.memory.domains);
+    }
+}
+
+test "support caches reuse validated supports and AC4 processes removals" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(130, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    var pairs: [130][2]u32 = undefined;
+    for (&pairs, 0..) |*pair, index| pair.* = .{ @intCast(index), @intCast(index) };
+    _ = try builder.addRelation(0, 0, &pairs);
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(1, 2, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    for ([_]Policy{ .cached, .ac4 }) |policy| {
+        const options = Options{ .propagation = policy, .value_hints = true };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try solver.setHints(&.{.{ .variable = 0, .value = 65 }});
+        try finish(solver, 7);
+        try std.testing.expectEqual(.solved, solver.state);
+        try std.testing.expectEqualSlices(u32, &.{ 65, 65, 65 }, solver.memory.assignment);
+        if (policy == .cached) {
+            try std.testing.expect(solver.propagation.cache_hits > 0);
+        } else {
+            try std.testing.expect(solver.propagation.counter_updates > 0);
+            try std.testing.expectEqual(@as(u64, 4), solver.propagation.rebuilds);
+        }
+        const work = solver.work;
+        try solver.reset(&.{}, 42);
+        try finish(solver, 257);
+        try std.testing.expectEqual(work, solver.work);
+        try std.testing.expectEqualSlices(u32, &.{ 65, 65, 65 }, solver.memory.assignment);
+    }
+}
+
+test "undo invalidates AC4 and cached supports remain safe after failed hints" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(0, 2, 1);
+    try builder.addBinary(1, 2, 2);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    for ([_]Policy{ .cached, .ac4 }) |policy| {
+        const options = Options{
+            .propagation = policy,
+            .value_hints = true,
+            .variable_order = .dom_wdeg,
+            .last_conflict = true,
+            .restriction_capacity = 1,
+            .value_capacity = 1,
+        };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try solver.setHints(&.{.{ .variable = 0, .value = 0 }});
+        try finish(solver, 1);
+        try std.testing.expectEqual(.solved, solver.state);
+        try std.testing.expect(solver.failures > 0);
+        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+        if (policy == .ac4) try std.testing.expect(solver.propagation.rebuilds > 6);
+        try solver.reset(&.{.{ .variable = 0, .values = &.{0} }}, 42);
+        try finish(solver, 7);
+        try std.testing.expectEqual(.unsat, solver.state);
+        try solver.reset(&.{}, 42);
+        try finish(solver, 257);
+        try std.testing.expectEqual(.solved, solver.state);
+    }
+}
+
+test "every observed propagation phase can be cancelled and reset without stale support state" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(3, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 2, 2 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(1, 2, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    for ([_]Policy{ .cached, .ac4 }) |policy| {
+        const options = Options{ .propagation = policy, .value_hints = true };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try solver.setHints(&.{.{ .variable = 0, .value = 2 }});
+        var seen = [_]bool{false} ** std.meta.fields(@import("solver.zig").Phase).len;
+        var baseline_work: u64 = 0;
+        while (solver.state == .running) {
+            const phase_index = @intFromEnum(solver.phase);
+            if (!seen[phase_index]) {
+                seen[phase_index] = true;
+                solver.cancel();
+                try std.testing.expectEqual(@as(u64, 0), solver.step(1));
+                try solver.reset(&.{}, 42);
+                try finish(solver, 257);
+                try std.testing.expectEqual(.solved, solver.state);
+                try std.testing.expectEqualSlices(u32, &.{ 2, 2, 2 }, solver.memory.assignment);
+                if (baseline_work == 0) baseline_work = solver.work;
+                try std.testing.expectEqual(baseline_work, solver.work);
+                try solver.reset(&.{}, 42);
+            } else {
+                _ = solver.step(1);
+            }
+        }
+        try std.testing.expectEqual(.solved, solver.state);
+        if (policy == .ac4) {
+            try std.testing.expect(seen[@intFromEnum(@import("solver.zig").Phase.ac4_decrement)]);
+        }
+    }
+}
+
+test "optional propagation workspace rejects disabled features and short buffers" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..2) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 } });
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    for ([_]Policy{ .cached, .ac4 }) |policy| {
+        const options = Options{ .propagation = policy, .trail_capacity = 0, .frame_capacity = 0 };
+        if (!@import("config").advanced_propagation) {
+            try std.testing.expectError(error.UnsupportedFeature, Solver.size(&compiled, options));
+            continue;
+        }
+        const required = try Solver.size(&compiled, options);
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", required);
+        defer std.testing.allocator.free(bytes);
+        try std.testing.expectError(error.BufferTooSmall, Solver.init(bytes[0 .. required - 1], &compiled, options));
+        const solver = try Solver.init(bytes, &compiled, options);
+        try finish(solver, 1);
+        try std.testing.expectEqual(.resource_limit, solver.state);
+    }
+}

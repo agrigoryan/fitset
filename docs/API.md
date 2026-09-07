@@ -46,6 +46,29 @@ preparation work, and must not overlap any call on the solver. Zig exposes `Solv
 JavaScript accepts `variableOrder`, `lastConflict`, `valueHints` and `hints` in `createSolver`, and
 offers `setHints` afterward. Supplying initial hints automatically reserves their storage.
 
+Binary propagation is selected independently: no propagation flag uses AC-3,
+`FITSET_CACHED_SUPPORTS` enables validated support residues, and `FITSET_AC4` selects support
+counters. The two flags are mutually exclusive. Zig uses `Options.propagation = .ac3`, `.cached`
+or `.ac4`; JavaScript uses `propagation: "ac3" | "cached" | "ac4"`. All three compose with counts,
+search modes and heuristics. They reach the same binary-consistency fixed point when propagation
+does not fail, but may detect failures in a different order and therefore train different weights.
+Work units are reproducible for a fixed policy, not directly comparable CPU instructions across
+policies.
+
+The size query includes all extra arrays. Let A be the number of directed binary arcs, S the sum
+of their source universe sizes, and W the sum of their target domain word counts. Cached AC-3 adds
+S u32 residues and A metadata records. AC-4 adds S u32 counters, W u64 snapshots and A metadata
+records. Metadata stores two native-size offsets and a u64 generation; alignment is platform
+dependent. Dom/wdeg adds one u32 per binary/count constraint; hints add one u32 per variable.
+Last-conflict uses constant-size state. Solver header and padding are included in the query.
+
+AC-4 counters are rebuilt lazily after backtracking; no counter undo trail is reserved. Cached
+supports are checked against the current domain before reuse. Both reset safely and perform all
+scans incrementally inside `step`. Build with `-Dadvanced-propagation=false` to omit the advanced
+engines; their flags then return `UNSUPPORTED_FEATURE`. Capability bits
+`FITSET_CAP_CACHED_SUPPORTS` and `FITSET_CAP_AC4` advertise their availability. Default builds
+include them, but the default runtime policy remains AC-3.
+
 ## Preparation, reset and queries
 
 Model construction, WFC compilation, workspace allocation, reset input validation/copy, output copying and destruction are synchronous preparation/host operations. Use workers/loading paths for large inputs. Step includes resumable domain initialization, root restrictions, queue work, propagation, selection, restoration/restarts and final validation.
@@ -68,7 +91,7 @@ All profiles expose the same named C functions; disabled features return `UNSUPP
 
 WFC variables are cells, values are concrete variants, and neighbor compatibility is a generic binary relation. Cell index is `x + width * (y + height * z)`. Directions in socket arrays are `+x,-x,+y,-y,+z,-z`. Adjacency rules specify the positive axis; inverse traversal uses transposed supports. Missing outside neighbors impose no constraint. Periodic axes wrap, including genuine self-constraints at length one. Border conditions and forbidden subsets use root restrictions.
 
-C and JS callers supply explicit variants and retrieve/map tile and rotation IDs. Zig authoring helpers additionally expand validated proper orthogonal rotations with explicit per-variant or preserved-total integer weights. Count quotas apply to variant IDs in an explicit cell scope; include every relevant rotation when counting a base tile. See `examples/quota.mjs`. Overlapping sample extraction, connectivity, AC-4, entropy selection and incremental repair remain the documented follow-on scope.
+C and JS callers supply explicit variants and retrieve/map tile and rotation IDs. Zig authoring helpers additionally expand validated proper orthogonal rotations with explicit per-variant or preserved-total integer weights. Count quotas apply to variant IDs in an explicit cell scope; include every relevant rotation when counting a base tile. See `examples/quota.mjs`. Overlapping sample extraction, connectivity, entropy selection and incremental repair remain follow-on scope. AC-4 and cached supports are now available through the generic solver options.
 
 ## Browser and failure boundaries
 

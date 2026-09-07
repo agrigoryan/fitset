@@ -13,6 +13,7 @@ pub const Options = struct {
     variable_order: enum { mrv, dom_wdeg } = .mrv,
     last_conflict: bool = false,
     value_hints: bool = false,
+    propagation: @import("propagation.zig").Policy = .ac3,
     seed: u64 = 42,
     work_limit: u64 = 0,
     decision_limit: u64 = 0,
@@ -58,6 +59,7 @@ pub const Storage = struct {
     values: []u32,
     constraint_weights: []u32,
     hints: []u32,
+    propagation: @import("propagation.zig").Storage,
 
     pub fn layout(workspace: *Layout, model: *const Model, options: Options) !Storage {
         return .{
@@ -78,6 +80,7 @@ pub const Storage = struct {
                     0,
             ),
             .hints = try workspace.take(u32, if (options.value_hints) model.variables.items.len else 0),
+            .propagation = try @import("propagation.zig").Storage.layout(workspace, model, options.propagation),
         };
     }
 };

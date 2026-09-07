@@ -137,6 +137,9 @@ enum {
     FITSET_DOM_WDEG = 4,
     FITSET_LAST_CONFLICT = 8,
     FITSET_VALUE_HINTS = 16,
+    /* Mutually exclusive. With neither flag, use the original AC-3 implementation. */
+    FITSET_CACHED_SUPPORTS = 32,
+    FITSET_AC4 = 64,
 };
 
 enum {
@@ -164,6 +167,8 @@ enum {
     FITSET_CAP_CORE = 1,
     FITSET_CAP_WFC = 2,
     FITSET_CAP_COUNT = 4,
+    FITSET_CAP_CACHED_SUPPORTS = 8,
+    FITSET_CAP_AC4 = 16,
 };
 
 FITSET_API void FITSET_CALL fitset_options_default(fitset_options *out);

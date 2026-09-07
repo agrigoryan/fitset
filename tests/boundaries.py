@@ -43,6 +43,7 @@ for field, value in [
     ("abi_version", 2),
     ("mode", 3),
     ("flags", 0x80000000),
+    ("flags", 96),
     ("reserved", 1),
     ("struct_size", 7),
 ]:

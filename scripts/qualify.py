@@ -54,6 +54,7 @@ try:
                 "boundaries",
                 "semantic",
                 "policies",
+                "propagation",
                 *profile_tests.get(profile, []),
                 "vectors",
             ]

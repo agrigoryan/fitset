@@ -47,6 +47,15 @@ pub const Phase = enum {
     init_weights,
     select_degree,
     select_scope,
+    init_propagation,
+    init_residues,
+    ac4_snapshot,
+    ac4_count,
+    ac4_diff,
+    ac4_removed,
+    ac4_reverse,
+    ac4_decrement,
+    ac4_prune,
 };
 
 /// Borrows an immutable compiled model and a caller-owned workspace. Every cursor
@@ -58,6 +67,7 @@ pub const Solver = struct {
     state: State = .running,
     phase: Phase = .init_cards,
     selection: @import("selection.zig").State = .{},
+    propagation: @import("propagation.zig").State = .{},
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
@@ -220,6 +230,10 @@ pub const Solver = struct {
             return;
         }
         self.failures += 1;
+        // Undo and greedy reinitialization expand domains. Cached residues revalidate themselves;
+        // AC-4 lazily rebuilds counters before an affected arc is next propagated.
+        // Each increment consumes work, so the u64 work ceiling also bounds this generation.
+        if (self.options.propagation == .ac4) self.propagation.generation += 1;
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;
@@ -244,6 +258,18 @@ pub const Solver = struct {
     fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
+            .arc_value,
+            .arc_support,
+            .init_propagation,
+            .init_residues,
+            .ac4_snapshot,
+            .ac4_count,
+            .ac4_diff,
+            .ac4_removed,
+            .ac4_reverse,
+            .ac4_decrement,
+            .ac4_prune,
+            => @import("propagation.zig").tick(self),
             .select, .select_degree, .select_scope, .init_weights => {
                 @import("selection.zig").tick(self);
             },
@@ -298,6 +324,9 @@ pub const Solver = struct {
                     if (self.memory.constraint_weights.len > 0 and !self.selection.weights_ready) {
                         self.phase = .init_weights;
                     }
+                    if (self.options.propagation != .ac3 and !self.propagation.ready) {
+                        self.phase = .init_propagation;
+                    }
                 }
             },
             .clear_queue => {
@@ -346,44 +375,7 @@ pub const Solver = struct {
                 const binary = compiled.binaries.items[self.active / 2];
                 self.x = if (self.active % 2 == 0) binary.x else binary.y;
                 self.y = if (self.active % 2 == 0) binary.y else binary.x;
-                self.value = 0;
-                self.phase = .arc_value;
-            },
-            .arc_value => {
-                const variable = compiled.variables.items[self.x];
-                if (self.value >= compiled.universes.items[variable.universe].size) {
-                    self.phase = .next_task;
-                    return;
-                }
-                const bits = self.memory.domains[variable.offset + self.value / 64];
-                if (bits & model.mask(self.value) == 0) {
-                    self.value += 1;
-                    return;
-                }
-                self.word = 0;
-                self.phase = .arc_support;
-            },
-            .arc_support => {
-                const target = compiled.variables.items[self.y];
-                const relation = compiled.relations.items[
-                    compiled.binaries.items[self.active / 2].relation
-                ];
-                const rows = if (self.active % 2 == 0) relation.forward else relation.reverse;
-                if (self.word < target.words) {
-                    const allowed = rows[@as(usize, self.value) * target.words + self.word];
-                    const supported = allowed & self.memory.domains[target.offset + self.word] != 0;
-                    self.word += 1;
-                    if (supported) {
-                        self.value += 1;
-                        self.phase = .arc_value;
-                    }
-                } else {
-                    const source = compiled.variables.items[self.x];
-                    const word_index = source.offset + self.value / 64;
-                    const bits = self.memory.domains[word_index] & ~model.mask(self.value);
-                    self.value += 1;
-                    if (self.change(self.x, word_index, bits)) self.schedule(self.x, .arc_value);
-                }
+                @import("propagation.zig").beginArc(self);
             },
             .schedule => {
                 if (self.cursor < self.schedule_end) {

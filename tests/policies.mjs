@@ -42,9 +42,15 @@ const model = engine.compile({
     { x: 1, y: 2, relation: 2 },
   ],
 });
-for (const variableOrder of ["mrv", "dom/wdeg"]) {
+for (const [variableOrder, propagation] of ["mrv", "dom/wdeg"].flatMap(
+  (order) =>
+    (engine.capabilities & 16 ? ["ac3", "cached", "ac4"] : ["ac3"]).map(
+      (policy) => [order, policy],
+    ),
+)) {
   const solver = engine.createSolver(model, {
     variableOrder,
+    propagation,
     lastConflict: true,
     hints: [{ variable: 0, value: 0 }],
   });
@@ -64,6 +70,8 @@ for (const variableOrder of ["mrv", "dom/wdeg"]) {
   engine.disposeSolver(solver);
 }
 assert.throws(() => engine.createSolver(model, { variableOrder: "unknown" }));
+assert.throws(() => engine.createSolver(model, { propagation: "unknown" }));
+assert.throws(() => engine.createSolver(model, { flags: 96 }));
 assert.throws(() =>
   engine.createSolver(model, { hints: [{ variable: 4, value: 0 }] }),
 );

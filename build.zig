@@ -17,6 +17,11 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "wasm_growth", growth);
     options.addOption(bool, "count", profile == .@"wfc-count");
     options.addOption(bool, "wfc", profile != .core);
+    options.addOption(bool, "advanced_propagation", b.option(
+        bool,
+        "advanced-propagation",
+        "Include cached-support and AC-4 propagation",
+    ) orelse true);
 
     const module = b.addModule("fitset", .{
         .root_source_file = b.path("src/root.zig"),
