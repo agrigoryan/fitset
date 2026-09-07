@@ -7,6 +7,7 @@ pub const model = @import("core/model.zig");
 pub const rng = @import("core/rng.zig");
 pub const Heap = @import("core/heap.zig").Heap;
 test {
+    _ = @import("core/lifecycle_test.zig");
     _ = solver;
     _ = model;
     _ = storage;

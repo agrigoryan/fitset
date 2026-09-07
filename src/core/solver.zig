@@ -3,13 +3,22 @@ const md = @import("model.zig");
 const st = @import("storage.zig");
 const Rng = @import("rng.zig").Rng;
 pub const State = enum(u32) { running, stable, solved, unsat, attempt_failed, limit_reached, resource_limit, cancelled, internal_error };
-pub const Phase = enum { init_cards, init_domains, clear_queue, seed_queue, next_task, arc_value, arc_support, schedule, select, validate_values, validate_binary };
+pub const Phase = enum { init_cards, init_domains, clear_queue, seed_queue, next_task, arc_value, arc_support, schedule, select, validate_values, validate_binary, tie_draw, value_sum, random_high, random_low, value_pick, decision, apply_decision, restore, restrict_start, restrict_scan, restrict_apply };
 pub const Solver = struct {
     model: *const md.Model,
     options: st.Options,
     memory: st.Storage,
     state: State = .running,
     phase: Phase = .init_cards,
+    clear_next: Phase = .seed_queue,
+    best_variable: u32 = 0,
+    best_card: u32 = std.math.maxInt(u32),
+    tie_count: u32 = 0,
+    weight_sum: u64 = 0,
+    random_value: u64 = 0,
+    restriction_len: usize = 0,
+    restrict_index: usize = 0,
+    restrict_bits: u64 = 0,
     resume_phase: Phase = .arc_value,
     rng: Rng,
     work: u64 = 0,
@@ -39,7 +48,7 @@ pub const Solver = struct {
         return l.offset;
     }
     pub fn init(buffer: []align(16) u8, m: *const md.Model, o: st.Options) !*Solver {
-        if (o.mode != .propagate) return error.UnsupportedFeature;
+        if (o.mode == .greedy) return error.UnsupportedFeature;
         if (buffer.len < try size(m, o)) return error.BufferTooSmall;
         var l = st.Layout{ .buffer = buffer };
         const self = &(try l.take(Solver, 1))[0];
@@ -60,6 +69,9 @@ pub const Solver = struct {
             used += 1;
         }
         return used;
+    }
+    pub fn reset(s: *Solver, inputs: []const @import("reset.zig").Input, seed: u64) !void {
+        return @import("reset.zig").reset(s, inputs, seed);
     }
     pub fn cancel(s: *Solver) void {
         if (s.state == .running) s.state = .cancelled;
@@ -99,11 +111,20 @@ pub const Solver = struct {
         return true;
     }
     pub fn contradiction(s: *Solver) void {
-        s.state = .unsat;
+        if (s.frame_len == 0) {
+            s.state = .unsat;
+            return;
+        }
+        s.failures += 1;
+        s.cursor = 0;
+        s.clear_next = .restore;
+        s.phase = .clear_queue;
     }
     fn tick(s: *Solver) void {
         const m = s.model;
         switch (s.phase) {
+            .tie_draw, .value_sum, .random_high, .random_low, .value_pick, .decision, .apply_decision, .restore => @import("search.zig").tick(s),
+            .restrict_start, .restrict_scan, .restrict_apply => @import("reset.zig").tick(s),
             .init_cards => {
                 if (s.cursor < m.variables.items.len) {
                     s.memory.cardinalities[s.cursor] = 0;
@@ -127,8 +148,7 @@ pub const Solver = struct {
                     s.cursor += 1;
                 } else {
                     s.cursor = 0;
-                    s.phase = .clear_queue;
-                    s.domains_ready = true;
+                    s.phase = .restrict_start;
                 }
             },
             .clear_queue => {
@@ -139,7 +159,7 @@ pub const Solver = struct {
                     s.qhead = 0;
                     s.qlen = 0;
                     s.cursor = 0;
-                    s.phase = .seed_queue;
+                    s.phase = s.clear_next;
                 }
             },
             .seed_queue => {
@@ -152,6 +172,8 @@ pub const Solver = struct {
                 if (s.qlen == 0) {
                     s.cursor = 0;
                     s.all_assigned = true;
+                    s.best_card = std.math.maxInt(u32);
+                    s.tie_count = 0;
                     s.phase = .select;
                     return;
                 }
@@ -211,8 +233,24 @@ pub const Solver = struct {
                         s.contradiction();
                         return;
                     }
-                    if (card != 1) s.all_assigned = false;
-                } else if (!s.all_assigned) s.state = .stable else {
+                    if (card != 1) {
+                        s.all_assigned = false;
+                        if (card < s.best_card) {
+                            s.best_card = card;
+                            s.best_variable = @intCast(s.cursor - 1);
+                            s.tie_count = 1;
+                        } else if (card == s.best_card) {
+                            s.tie_count += 1;
+                            if (s.options.random_ties) s.phase = .tie_draw;
+                        }
+                    }
+                } else if (!s.all_assigned) {
+                    if (s.options.mode == .propagate) s.state = .stable else {
+                        s.value = 0;
+                        s.weight_sum = 0;
+                        s.phase = .value_sum;
+                    }
+                } else {
                     s.variable = 0;
                     s.word = 0;
                     s.phase = .validate_values;

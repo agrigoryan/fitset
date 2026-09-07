@@ -15,7 +15,7 @@ pub const Options = struct {
 };
 pub const Trail = struct { word: usize, old: u64, variable: u32 };
 pub const Frame = struct { variable: u32, value: u32, marker: usize, alternative: bool };
-pub const Restriction = struct { variable: u32, offset: u32, len: u32 };
+pub const Restriction = extern struct { variable: u32, offset: u32, len: u32 };
 pub const Storage = struct {
     assignment: []u32,
     domains: []u64,

@@ -109,3 +109,10 @@ pub fn fitset_read_domain(p: ?*const sl.Solver, variable: u32, out: ?[*]u64, cap
     @memcpy(dst[0..v.words], s.memory.domains[v.offset..][0..v.words]);
     return 0;
 }
+pub fn fitset_reset(p: ?*sl.Solver, entries: ?[*]const st.Restriction, count: u64, values: ?[*]const u32, value_count: u64, seed: u64) callconv(.c) u32 {
+    const s = p orelse return api.status(error.InvalidArgument);
+    const restrictions = api.slice(st.Restriction, entries, count) catch |e| return api.status(e);
+    const data = api.slice(u32, values, value_count) catch |e| return api.status(e);
+    @import("../core/reset.zig").flat(s, restrictions, data, seed) catch |e| return api.status(e);
+    return 0;
+}

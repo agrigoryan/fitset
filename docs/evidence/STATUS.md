@@ -32,3 +32,11 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - Apple archives are extracted and repacked with Apple libtool, restoring object read permissions and proper alignment. Repacking the malformed archive directly produced an empty archive; the regression consumer catches this.
 - Panic policy traps without logging or OS dependencies. Native and Wasm use the same explicit export surface; fixed-memory Node smoke passes with no imports.
 - Static and shared C/C++/Python/Go/JNI smoke rerun successfully after the export fix.
+
+## M3
+
+- Complete chronological search with complementary branches, explicit trail/frames, MRV, stable/random ties and uniform/positive-weight selection implemented.
+- 300 independently generated tiny models, including mixed universes, rectangular/asymmetric/repeated/self constraints, checked against exhaustive enumeration at quanta 1/7/257. Status, solution, decisions, failures and total work agree across quanta.
+- Arc-consistent unsatisfiable odd cycle exercises actual backtracking. Trail/frame/work limits retain honest non-UNSAT statuses.
+- Reset pin/unpin/empty restriction, cancellation, zero quantum, duplicate-value normalization and transactional invalid-reset tests pass.
+- Eight Zig tests pass in Debug and ReleaseSafe; direct Wasm build and fixed-memory smoke pass. Full native-vs-Wasm solution-vector comparison follows with the usable M6 bridge.

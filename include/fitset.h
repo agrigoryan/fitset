@@ -49,6 +49,10 @@ uint32_t fitset_solver_init(const fitset_model *, const fitset_options *, void *
 /* No allocation in step. Model/workspace outlive solver; same-solver calls never overlap. */
 uint32_t fitset_step(fitset_solver *, uint64_t quantum, uint64_t *consumed);
 uint32_t fitset_cancel(fitset_solver *);
+typedef struct fitset_restriction { uint32_t variable, offset, len; } fitset_restriction;
+/* Reset copies replacement restrictions; inputs must not alias solver workspace.
+ * Invalid/oversized inputs leave the prior run unchanged. Empty entries unpin all. */
+uint32_t fitset_reset(fitset_solver *, const fitset_restriction *, uint64_t count, const uint32_t *values, uint64_t value_count, uint64_t seed);
 void fitset_solver_destroy(fitset_solver *);
 uint32_t fitset_metrics(const fitset_solver *, fitset_metrics_record *);
 uint32_t fitset_read_values(const fitset_solver *, uint32_t start, uint64_t count, uint32_t *out, uint64_t capacity, uint64_t *required);
