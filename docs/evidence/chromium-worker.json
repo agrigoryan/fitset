@@ -1,6 +1,7 @@
 {
-  "crossOriginIsolated": false,
-  "elapsedMs": 1.2999999523162842,
   "status": "pass",
-  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36"
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
+  "crossOriginIsolated": false,
+  "elapsedMs": 1.2000000476837158,
+  "assets": "Installed zig-out/bin modules; acknowledged worker disposal"
 }

@@ -1,6 +1,6 @@
 # Fitset validation specification: Zig CSP + WFC
 
-Status: planned tests and acceptance criteria; no results claimed. Date: 2026-09-06.
+Status: acceptance specification with implemented test suites. Actual passes and remaining gaps: [QUALIFICATION.md](./QUALIFICATION.md). Date: 2026-09-06.
 Applies to [ARCHITECTURE.md](./ARCHITECTURE.md) and [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md).
 
 ## 1. Evidence standard

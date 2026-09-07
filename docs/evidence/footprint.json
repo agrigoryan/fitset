@@ -1,13 +1,581 @@
 {
-  "platform": "macOS ARM64",
+  "platform": "macOS-26.5-arm64-arm-64bit",
   "zig": "0.16.0",
-  "optimization": "ReleaseSafe",
-  "profile": "wfc-small",
-  "empty_host_bytes": 16840,
-  "feature_host_bytes": 50976,
-  "native_increment_bytes": 34136,
-  "raw_wasm_bytes": 173818,
-  "gzip_wasm_bytes": 64377,
-  "full_export_shared_bytes": 92576,
-  "notes": "Local measurements only; JS/worker assets and runtime study follow in M6/M8."
+  "cpu": "baseline",
+  "native_link": "Apple clang -Os, dead_strip, strip -S -x; libc in empty and feature host",
+  "compression": "gzip mtime=0; Node Brotli quality 11; estimates, no HTTP transfer claim",
+  "profiles": [
+    {
+      "profile": "core",
+      "mode": "ReleaseSafe",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67688,
+      "native_increment_bytes": 50848,
+      "full_export_shared_bytes": 76384,
+      "archive_bytes_not_embedded_size": 1288016,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 175255,
+          "gzip": 64234,
+          "brotli": 54486,
+          "sha256": "db2e2933bfef03e5bf83bab85cae0e00c186a159de0caa12279fb253efa5e6e1"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 190076,
+        "gzip": 68527,
+        "brotli": 58230
+      },
+      "shared_undefined_symbols": "___stack_chk_fail\n___stack_chk_guard\n_bzero\n_memcpy\n_memset\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 25948\n\tSection __stubs: 48\n\tSection __cstring: 775\n\tSection __const: 540\n\tSection __unwind_info: 448\n\tSection __eh_frame: 2616\n\ttotal 30375\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 88\n\ttotal 120\nSegment __DATA: 16384\n\tSection __data: 8\n\tSection __bss: 4 (zerofill)\n\ttotal 12\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/core/ReleaseSafe/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "core",
+      "mode": "ReleaseSmall",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67704,
+      "native_increment_bytes": 50864,
+      "full_export_shared_bytes": 68640,
+      "archive_bytes_not_embedded_size": 259832,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 22361,
+          "gzip": 9298,
+          "brotli": 8223,
+          "sha256": "9316df291c597bea37f834878627dbfa203462b9800d8b172e77458b914b86dd"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 37182,
+        "gzip": 13591,
+        "brotli": 11967
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 15608\n\tSection __stubs: 48\n\tSection __cstring: 558\n\tSection __const: 548\n\tSection __unwind_info: 440\n\tSection __eh_frame: 1628\n\ttotal 18830\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\tSection __bss: 4 (zerofill)\n\ttotal 12\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/core/ReleaseSmall/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "core",
+      "mode": "ReleaseFast",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67656,
+      "native_increment_bytes": 50816,
+      "full_export_shared_bytes": 74384,
+      "archive_bytes_not_embedded_size": 1252936,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 132672,
+          "gzip": 50332,
+          "brotli": 43218,
+          "sha256": "7c20079e4408d81b7ebe7b27cd46c0e189c5e7ba434f6c5638cdcde0d803383d"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 147493,
+        "gzip": 54625,
+        "brotli": 46962
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 19536\n\tSection __stubs: 48\n\tSection __cstring: 558\n\tSection __const: 356\n\tSection __unwind_info: 368\n\tSection __eh_frame: 2288\n\ttotal 23154\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\tSection __bss: 4 (zerofill)\n\ttotal 12\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/core/ReleaseFast/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-small",
+      "mode": "ReleaseSafe",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 83784,
+      "native_increment_bytes": 66944,
+      "full_export_shared_bytes": 93248,
+      "archive_bytes_not_embedded_size": 1323432,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 197233,
+          "gzip": 71968,
+          "brotli": 60941,
+          "sha256": "22d43edb1e7f575466b666cd7fec824d8ff6096eb40e7024c25c76ccf7b08c92"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 212054,
+        "gzip": 76261,
+        "brotli": 64685
+      },
+      "shared_undefined_symbols": "___stack_chk_fail\n___stack_chk_guard\n_bzero\n_memcpy\n_memset\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 49152\n\tSection __text: 27832\n\tSection __stubs: 48\n\tSection __const: 564\n\tSection __cstring: 217\n\tSection __unwind_info: 408\n\tSection __eh_frame: 2332\n\ttotal 31401\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 88\n\ttotal 120\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295065600\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-small/ReleaseSafe/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-small",
+      "mode": "ReleaseSmall",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67304,
+      "native_increment_bytes": 50464,
+      "full_export_shared_bytes": 69104,
+      "archive_bytes_not_embedded_size": 266240,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 26797,
+          "gzip": 11012,
+          "brotli": 9722,
+          "sha256": "ac68e843c257e0badd1951d28cff1fbbb3a12901632250cc157f3ff8b7e1c476"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 41618,
+        "gzip": 15305,
+        "brotli": 13466
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 16752\n\tSection __stubs: 48\n\tSection __const: 588\n\tSection __unwind_info: 464\n\tSection __eh_frame: 1784\n\ttotal 19636\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-small/ReleaseSmall/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-small",
+      "mode": "ReleaseFast",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67256,
+      "native_increment_bytes": 50416,
+      "full_export_shared_bytes": 74832,
+      "archive_bytes_not_embedded_size": 1293264,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 154297,
+          "gzip": 57710,
+          "brotli": 49478,
+          "sha256": "ca91d8d274a98db156b9d1dc424d3663ee0f935cbc3addf063926c34b91b344f"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 169118,
+        "gzip": 62003,
+        "brotli": 53222
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 21276\n\tSection __stubs: 48\n\tSection __const: 356\n\tSection __unwind_info: 320\n\tSection __eh_frame: 1932\n\ttotal 23932\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-small/ReleaseFast/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-count",
+      "mode": "ReleaseSafe",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 83784,
+      "native_increment_bytes": 66944,
+      "full_export_shared_bytes": 93600,
+      "archive_bytes_not_embedded_size": 1339704,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 213152,
+          "gzip": 77109,
+          "brotli": 65124,
+          "sha256": "5198565d8cb4b78e5617b550df975d405497ebc35f5d1e86c8665d141cc30240"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 227973,
+        "gzip": 81402,
+        "brotli": 68868
+      },
+      "shared_undefined_symbols": "___stack_chk_fail\n___stack_chk_guard\n_bzero\n_memcpy\n_memset\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 49152\n\tSection __text: 30488\n\tSection __stubs: 48\n\tSection __const: 568\n\tSection __cstring: 217\n\tSection __unwind_info: 432\n\tSection __eh_frame: 2588\n\ttotal 34341\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 88\n\ttotal 120\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295065600\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-count/ReleaseSafe/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-count",
+      "mode": "ReleaseSmall",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67336,
+      "native_increment_bytes": 50496,
+      "full_export_shared_bytes": 69632,
+      "archive_bytes_not_embedded_size": 270680,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 30237,
+          "gzip": 12072,
+          "brotli": 10629,
+          "sha256": "43e47b4814a369394552bf006b165af5c558583eab8f04053396399b1212a41f"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 45058,
+        "gzip": 16365,
+        "brotli": 14373
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 18340\n\tSection __stubs: 48\n\tSection __const: 612\n\tSection __unwind_info: 504\n\tSection __eh_frame: 2016\n\ttotal 21520\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-count/ReleaseSmall/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    },
+    {
+      "profile": "wfc-count",
+      "mode": "ReleaseFast",
+      "empty_host_bytes": 16840,
+      "feature_host_bytes": 67256,
+      "native_increment_bytes": 50416,
+      "full_export_shared_bytes": 75072,
+      "archive_bytes_not_embedded_size": 1307760,
+      "assets": {
+        "fitset.wasm": {
+          "raw": 169386,
+          "gzip": 62663,
+          "brotli": 53486,
+          "sha256": "ab2f57a4f7c9ed3b93e18c9719902aad2fbac0201b010b9ff00c05144982bba1"
+        },
+        "fitset.mjs": {
+          "raw": 11747,
+          "gzip": 3275,
+          "brotli": 2887,
+          "sha256": "9fc678c0e17e6fec63ce3d2a4268a3926991b78cd0d91dd5dbb75a856e475a9a"
+        },
+        "worker.mjs": {
+          "raw": 3074,
+          "gzip": 1018,
+          "brotli": 857,
+          "sha256": "a105b7c917207225f1e63fef82a63ae77206e4ebd3e321a2c5693baf09022f29"
+        },
+        "fitset.d.ts": {
+          "raw": 2355,
+          "gzip": 859,
+          "brotli": 741,
+          "sha256": "8624a7582a9d78343a9a0c384626e00798bd7dd88ceeb4d047dd66f4356ae524"
+        }
+      },
+      "runtime_assets_totals": {
+        "raw": 184207,
+        "gzip": 66956,
+        "brotli": 57230
+      },
+      "shared_undefined_symbols": "_bzero\n_memcpy\ndyld_stub_binder\n",
+      "host_sections": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 32768\n\tSection __text: 23196\n\tSection __stubs: 48\n\tSection __const: 360\n\tSection __unwind_info: 336\n\tSection __eh_frame: 2092\n\ttotal 26032\nSegment __DATA_CONST: 16384\n\tSection __got: 32\n\tSection __const: 56\n\ttotal 88\nSegment __DATA: 16384\n\tSection __data: 8\n\ttotal 8\nSegment __LINKEDIT: 16384\ntotal 4295049216\n",
+      "shared_dependencies": "/Users/aram/devel/oss/fitset/zig-out/qualification/wfc-count/ReleaseFast/lib/libfitset.dylib:\n\t@rpath/libfitset.dylib (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n",
+      "non_fitset_exports": [
+        "___dso_handle",
+        "__mh_dylib_header"
+      ]
+    }
+  ],
+  "wasm_surface": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "memory",
+        "kind": "memory"
+      },
+      {
+        "name": "fitset_wasm_wfc_quotas",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_metrics_size",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_options_size",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_solver_destroy",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_solver_create",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_wfc_compile",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_builder_create",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_free",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wasm_alloc",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wfc_compile",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wfc_variants",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_wfc_compile_quotas",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_options_default",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_workspace_size",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_solver_init",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_step",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_cancel",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_solver_destroy",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_metrics",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_read_values",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_read_domain",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_reset",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_builder_create",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_builder_destroy",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_model_destroy",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_add_universe",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_add_variable",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_add_relation",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_add_binary",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_compile",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_model_bytes",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_model_variables",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_abi_version",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_capabilities",
+        "kind": "function"
+      },
+      {
+        "name": "fitset_add_count",
+        "kind": "function"
+      }
+    ]
+  }
 }

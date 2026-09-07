@@ -1,6 +1,6 @@
 # Fitset: Zig CSP + WFC architectural technical design
 
-Status: active Zig design baseline; code not yet implemented.
+Status: v0.1 implementation present; local qualification recorded in [evidence/STATUS.md](./evidence/STATUS.md). Physical-device, Safari and Windows execution gates remain open.
 This standalone Zig design is the active implementation specification. Earlier language evaluations are background only.
 Project name: **Fitset**. Existing `csp` API/module identifiers below are draft labels; finalize public spelling in M0.
 Date: 2026-09-06. Audience: library implementers and native/browser binding authors.

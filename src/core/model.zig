@@ -49,6 +49,30 @@ pub const Model = struct {
         a.free(m.incidence);
         m.* = undefined;
     }
+    /// Requested live allocation bytes; excludes this inline header and allocator overhead.
+    pub fn allocatedBytes(m: *const Model) Error!u64 {
+        var total: u64 = 0;
+        inline for (.{ "universes", "variables", "domains", "relations", "binaries", "counts" }) |name| {
+            const list = @field(m, name);
+            try addBytes(&total, list.capacity, @sizeOf(@TypeOf(list.items[0])));
+        }
+        try addBytes(&total, m.offsets.len, @sizeOf(usize));
+        try addBytes(&total, m.incidence.len, 4);
+        for (m.universes.items) |u| try addBytes(&total, u.weights.len, 4);
+        for (m.relations.items) |r| {
+            try addBytes(&total, r.forward.len, 8);
+            try addBytes(&total, r.reverse.len, 8);
+        }
+        for (m.counts.items) |c| {
+            try addBytes(&total, c.scope.len, 4);
+            try addBytes(&total, c.members.len, 8);
+        }
+        return total;
+    }
+    fn addBytes(total: *u64, len: usize, size: usize) Error!void {
+        const bytes = std.math.mul(u64, len, size) catch return error.Overflow;
+        total.* = std.math.add(u64, total.*, bytes) catch return error.Overflow;
+    }
     pub fn tasks(m: *const Model) usize {
         return m.binaries.items.len * 2 + m.counts.items.len;
     }
@@ -218,6 +242,7 @@ fn allocationFixture(a: Allocator) !void {
     _ = try m.addVariable(0, &.{ 0, 64 });
     _ = try m.addRelation(0, 0, &.{.{ 0, 64 }});
     try m.addBinary(0, 0, 0);
+    if (@import("config").count) try m.addCount(0, &.{0}, &.{64}, 0, 1);
     var c = try m.compile();
     defer c.deinit();
 }

@@ -1,8 +1,10 @@
-import {readFileSync} from 'node:fs';
-import assert from 'node:assert/strict';
-const module = await WebAssembly.compile(readFileSync('zig-out/bin/fitset.wasm'));
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const module = await WebAssembly.compile(
+  readFileSync(process.env.FITSET_WASM ?? "zig-out/bin/fitset.wasm"),
+);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
-const {exports: e} = await WebAssembly.instantiate(module);
+const { exports: e } = await WebAssembly.instantiate(module);
 assert.equal(e.fitset_abi_version(), 1);
 const bytes = e.memory.buffer.byteLength;
 for (let i = 0; i < 10; i++) {
@@ -12,4 +14,4 @@ for (let i = 0; i < 10; i++) {
   e.fitset_wasm_free(p, 8 * 1024 * 1024);
 }
 assert.equal(e.memory.buffer.byteLength, bytes);
-console.log('Wasm ABI, no imports, bounded OOM and reuse: PASS');
+console.log("Wasm ABI, no imports, bounded OOM and reuse: PASS");

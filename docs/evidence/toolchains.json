@@ -1,0 +1,129 @@
+{
+  "host": "macOS-26.5-arm64-arm-64bit",
+  "zig": "0.16.0",
+  "backend": "Zig target/mode default; no backend or LTO override; native compiler_rt bundled",
+  "android_ndk": "27.1.12297006",
+  "android_api": 26,
+  "android_build_tools": "36.0.0",
+  "records": [
+    {
+      "command": [
+        "sw_vers"
+      ],
+      "passed": true,
+      "output": "ProductName:\t\tmacOS\nProductVersion:\t\t26.5\nBuildVersion:\t\t25F71\n"
+    },
+    {
+      "command": [
+        "xcrun",
+        "clang",
+        "--version"
+      ],
+      "passed": true,
+      "output": "Apple clang version 21.0.0 (clang-2100.0.123.102)\nTarget: arm64-apple-darwin25.5.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n"
+    },
+    {
+      "command": [
+        "xcrun",
+        "swiftc",
+        "--version"
+      ],
+      "passed": true,
+      "output": "Apple Swift version 6.3.1 (swiftlang-6.3.1.1.2 clang-2100.0.123.102)\nTarget: arm64-apple-macosx26.0\nswift-driver version: 1.148.6 "
+    },
+    {
+      "command": [
+        "xcodebuild",
+        "-version"
+      ],
+      "passed": true,
+      "output": "Xcode 26.4.1\nBuild version 17E202\n"
+    },
+    {
+      "command": [
+        "xcrun",
+        "--sdk",
+        "iphoneos",
+        "--show-sdk-version"
+      ],
+      "passed": true,
+      "output": "26.4\n"
+    },
+    {
+      "command": [
+        "go",
+        "version"
+      ],
+      "passed": true,
+      "output": "go version go1.24.2 darwin/arm64\n"
+    },
+    {
+      "command": [
+        "java",
+        "-version"
+      ],
+      "passed": true,
+      "output": "openjdk version \"23.0.2\" 2025-01-21\nOpenJDK Runtime Environment Homebrew (build 23.0.2)\nOpenJDK 64-Bit Server VM Homebrew (build 23.0.2, mixed mode, sharing)\n"
+    },
+    {
+      "command": [
+        "node",
+        "--version"
+      ],
+      "passed": true,
+      "output": "v26.8.1\n"
+    },
+    {
+      "command": [
+        "python3",
+        "--version"
+      ],
+      "passed": true,
+      "output": "Python 3.12.8\n"
+    },
+    {
+      "command": [
+        "cmake",
+        "--version"
+      ],
+      "passed": true,
+      "output": "cmake version 4.3.1\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n"
+    },
+    {
+      "command": [
+        "adb",
+        "version"
+      ],
+      "passed": true,
+      "output": "Android Debug Bridge version 1.0.41\nVersion 36.0.0-13206524\nInstalled as /Users/aram/Library/Android/sdk/platform-tools/adb\nRunning on Darwin 25.5.0 (arm64)\n"
+    },
+    {
+      "command": [
+        "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readobj",
+        "--coff-imports",
+        "--coff-exports",
+        "zig-out/packages/windows-x64/shared/bin/fitset.dll"
+      ],
+      "passed": true,
+      "output": "\nFile: zig-out/packages/windows-x64/shared/bin/fitset.dll\nFormat: COFF-x86-64\nArch: x86_64\nAddressSize: 64bit\nExport {\n  Ordinal: 1\n  Name: _DllMainCRTStartup\n  RVA: 0x1000\n}\nExport {\n  Ordinal: 2\n  Name: __xl_a\n  RVA: 0x3E000\n}\nExport {\n  Ordinal: 3\n  Name: __xl_z\n  RVA: 0x3E008\n}\nExport {\n  Ordinal: 4\n  Name: _tls_end\n  RVA: 0x3F008\n}\nExport {\n  Ordinal: 5\n  Name: _tls_index\n  RVA: 0x3A000\n}\nExport {\n  Ordinal: 6\n  Name: _tls_start\n  RVA: 0x3F000\n}\nExport {\n  Ordinal: 7\n  Name: _tls_used\n  RVA: 0x37658\n}\nExport {\n  Ordinal: 8\n  Name: fitset_abi_version\n  RVA: 0x6A20\n}\nExport {\n  Ordinal: 9\n  Name: fitset_add_binary\n  RVA: 0x6FB0\n}\nExport {\n  Ordinal: 10\n  Name: fitset_add_count\n  RVA: 0x2BF0\n}\nExport {\n  Ordinal: 11\n  Name: fitset_add_relation\n  RVA: 0x70B0\n}\nExport {\n  Ordinal: 12\n  Name: fitset_add_universe\n  RVA: 0x7290\n}\nExport {\n  Ordinal: 13\n  Name: fitset_add_variable\n  RVA: 0x71A0\n}\nExport {\n  Ordinal: 14\n  Name: fitset_builder_create\n  RVA: 0x7420\n}\nExport {\n  Ordinal: 15\n  Name: fitset_builder_destroy\n  RVA: 0x7360\n}\nExport {\n  Ordinal: 16\n  Name: fitset_cancel\n  RVA: 0x7A90\n}\nExport {\n  Ordinal: 17\n  Name: fitset_capabilities\n  RVA: 0x6A10\n}\nExport {\n  Ordinal: 18\n  Name: fitset_compile\n  RVA: 0x6D10\n}\nExport {\n  Ordinal: 19\n  Name: fitset_metrics\n  RVA: 0x79E0\n}\nExport {\n  Ordinal: 20\n  Name: fitset_model_bytes\n  RVA: 0x6A50\n}\nExport {\n  Ordinal: 21\n  Name: fitset_model_destroy\n  RVA: 0x7360\n}\nExport {\n  Ordinal: 22\n  Name: fitset_model_variables\n  RVA: 0x6A30\n}\nExport {\n  Ordinal: 23\n  Name: fitset_options_default\n  RVA: 0xA6A0\n}\nExport {\n  Ordinal: 24\n  Name: fitset_read_domain\n  RVA: 0x7860\n}\nExport {\n  Ordinal: 25\n  Name: fitset_read_values\n  RVA: 0x7930\n}\nExport {\n  Ordinal: 26\n  Name: fitset_reset\n  RVA: 0x75B0\n}\nExport {\n  Ordinal: 27\n  Name: fitset_solver_destroy\n  RVA: 0x7A70\n}\nExport {\n  Ordinal: 28\n  Name: fitset_solver_init\n  RVA: 0xA030\n}\nExport {\n  Ordinal: 29\n  Name: fitset_step\n  RVA: 0x7AC0\n}\nExport {\n  Ordinal: 30\n  Name: fitset_wfc_compile\n  RVA: 0x2A70\n}\nExport {\n  Ordinal: 31\n  Name: fitset_wfc_compile_quotas\n  RVA: 0xA6E0\n}\nExport {\n  Ordinal: 32\n  Name: fitset_wfc_variants\n  RVA: 0xA8A0\n}\nExport {\n  Ordinal: 33\n  Name: fitset_workspace_size\n  RVA: 0xA4B0\n}\n"
+    },
+    {
+      "command": [
+        "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf",
+        "-d",
+        "zig-out/packages/linux-x64/shared/lib/libfitset.so"
+      ],
+      "passed": true,
+      "output": "Dynamic section at offset 0xb2a8 contains 14 entries:\n  Tag                Type        Name/Value\n  0x000000000000000e (SONAME)    Library soname: [libfitset.so]\n  0x000000000000001e (FLAGS)     BIND_NOW \n  0x000000006ffffffb (FLAGS_1)   NOW \n  0x0000000000000007 (RELA)      0x840\n  0x0000000000000008 (RELASZ)    192 (bytes)\n  0x0000000000000009 (RELAENT)   24 (bytes)\n  0x000000006ffffff9 (RELACOUNT) 8\n  0x0000000000000006 (SYMTAB)    0x200\n  0x000000000000000b (SYMENT)    24 (bytes)\n  0x0000000000000005 (STRTAB)    0x638\n  0x000000000000000a (STRSZ)     514 (bytes)\n  0x000000006ffffef5 (GNU_HASH)  0x488\n  0x0000000000000004 (HASH)      0x558\n  0x0000000000000000 (NULL)      0x0\n"
+    },
+    {
+      "command": [
+        "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf",
+        "-d",
+        "zig-out/packages/android-arm64/lib/libfitset.so"
+      ],
+      "passed": true,
+      "output": "Dynamic section at offset 0x34158 contains 23 entries:\n  Tag                Type           Name/Value\n  0x0000000000000001 (NEEDED)       Shared library: [libdl.so]\n  0x0000000000000001 (NEEDED)       Shared library: [libc.so]\n  0x000000000000001e (FLAGS)        BIND_NOW \n  0x000000006ffffffb (FLAGS_1)      NOW \n  0x0000000000000007 (RELA)         0x948\n  0x0000000000000008 (RELASZ)       336 (bytes)\n  0x0000000000000009 (RELAENT)      24 (bytes)\n  0x000000006ffffff9 (RELACOUNT)    14\n  0x0000000000000017 (JMPREL)       0xa98\n  0x0000000000000002 (PLTRELSZ)     72 (bytes)\n  0x0000000000000003 (PLTGOT)       0x3c2c8\n  0x0000000000000014 (PLTREL)       RELA\n  0x0000000000000006 (SYMTAB)       0x308\n  0x000000000000000b (SYMENT)       24 (bytes)\n  0x0000000000000005 (STRTAB)       0x708\n  0x000000000000000a (STRSZ)        569 (bytes)\n  0x000000006ffffef5 (GNU_HASH)     0x638\n  0x000000000000001a (FINI_ARRAY)   0x3c148\n  0x000000000000001c (FINI_ARRAYSZ) 16 (bytes)\n  0x000000006ffffff0 (VERSYM)       0x5d8\n  0x000000006ffffffe (VERNEED)      0x614\n  0x000000006fffffff (VERNEEDNUM)   1\n  0x0000000000000000 (NULL)         0x0\n"
+    }
+  ]
+}

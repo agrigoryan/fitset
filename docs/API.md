@@ -1,0 +1,64 @@
+# API and embedding contract
+
+The installed headers are the C ABI reference; `bindings/web/fitset.d.ts` describes the JS API. ABI major 1, package version 0.1.0, pre-release. Zig source consumers must use 0.16.0. Before 1.0, breaking source/API changes require a migration note and appropriate ABI version change; no stable serialized model format exists.
+
+## Ownership and execution
+
+1. Create a builder with both aligned allocation and release callbacks. Inputs are copied. The callback context must outlive its builders/models; callbacks cannot throw, unwind or reenter the operation.
+2. Add positive-sized universes, variables and allowed-pair relations. Variable domains are subsets of their universe; empty domains are valid logical contradictions. Duplicate values/pairs are normalized. Multiple constraints between the same variables are conjoined; self-relations use their diagonal.
+3. Compile an independent model, then destroy the builder. Treat the compiled model as immutable. Independent solvers may share it while it remains alive.
+4. Initialize options with `fitset_options_default`. Query workspace size/alignment, allocate that block, and initialize a solver inside it. Default complete-search capacities are 65,536 trail entries and 1,024 frames; these reserve roughly 1.6 MiB on this 64-bit implementation before substantial model-dependent storage. Tune capacities explicitly for small jobs. Greedy jobs can request zero trail entries and one frame; propagation-only jobs can request zero of both.
+5. Call `fitset_step` with a finite work quantum. The solver performs no allocation, callbacks or I/O in this call. A quantum measures primitive work, not milliseconds. Inspect state after each call and yield to the host scheduler as needed.
+6. Read copied assignments only after `SOLVED`; read domain bitsets after initialization, remembering that running domains are provisional. Destroy the solver before freeing its workspace or model. Solver destruction does not free caller memory.
+
+Builders and solvers each have one owner. Never overlap calls on a solver, including reads, cancel and destroy. A native worker checks a host-synchronized cancellation request between quanta. The host must wait for that worker to finish before releasing borrowed memory. Suspending a host between quanta preserves state; app-specific lifetime and result-delivery policy belongs to the host.
+
+## States and limits
+
+| State | Meaning |
+|---|---|
+| `RUNNING` | More work remains |
+| `STABLE` | Propagation fixed point with unresolved variables |
+| `SOLVED` | Complete assignment checked against every posted constraint |
+| `UNSAT` | Root contradiction or complete search exhaustion |
+| `ATTEMPT_FAILED` | Greedy choice failed with no retry allowance |
+| `LIMIT_REACHED` | Work, decision or finite retry budget exhausted |
+| `RESOURCE_LIMIT` | Trail/frame capacity exhausted |
+| `CANCELLED` | Owner cancelled the run between quanta |
+| `INTERNAL_ERROR` | Internal final-validation invariant failed |
+
+Limit reasons are `NONE`, `WORK`, `DECISIONS`, `RESTARTS`, `TRAIL`, `FRAMES`. Limits and greedy failures do not prove impossibility. Resource failures retain inspectable state and allow reset/destruction. Work/decision limit zero means unlimited; retry zero means no retries. Quantum zero performs no work. Repeated terminal step consumes zero work; cancel is idempotent for terminal states.
+
+`FITSET_RANDOM_TIES` randomizes MRV ties. `FITSET_WEIGHTED` chooses values using positive integer weights and exact bounded integer draws. Complete mode still explores complementary branches; weights do not exclude low-weight values. This does not promise a particular distribution over completed maps.
+
+## Preparation, reset and queries
+
+Model construction, WFC compilation, workspace allocation, reset input validation/copy, output copying and destruction are synchronous preparation/host operations. Use workers/loading paths for large inputs. Step includes resumable domain initialization, root restrictions, queue work, propagation, selection, restoration/restarts and final validation.
+
+Reserve `restriction_capacity` and `value_capacity` in options before initialization. Reset replaces all root restrictions, seed and run counters. Each restriction identifies one variable and a span in a flat values array. Duplicate variables are invalid; duplicate values normalize to a set; an empty value subset makes that variable impossible. An empty restriction list removes all runtime pins. Reset restrictions intersect compiled domains; they cannot restore values excluded by the compiled model. Invalid or oversized reset inputs leave the previous run unchanged. Reset inputs must not alias the workspace.
+
+Output capacities count elements, not bytes. A short buffer returns `BUFFER_TOO_SMALL` and the required length without partial output. Null pointers are permitted for zero-length inputs and supported size queries; nonempty inputs require valid, aligned, addressable memory. Unknown IDs, flags, ABI versions and modes are errors. Constructors null unpublished output handles on failure. An options prefix must contain at least the size/version fields; omitted trailing fields use defaults. Reserved fields must be zero.
+
+`fitset_model_bytes` reports requested live allocation bytes, including the C handle and WFC mapping, excluding allocator bookkeeping/granularity. It scans metadata without allocation; query during preparation. Workspace size includes the solver header and reserved capacities. Metrics expose work, decisions, failures, retries and trail peak. Detailed phase cursors are internal Zig state, not stable C diagnostics.
+
+## WFC and profiles
+
+| Profile | Included capability |
+|---|---|
+| `core` | Generic binary finite-domain CSP |
+| `wfc-small` | Core plus authored 2D/3D tile compilation |
+| `wfc-count` | WFC plus generic count bounds and quotas |
+
+All profiles expose the same named C functions; disabled features return `UNSUPPORTED_FEATURE`, with implementations removed at compile time. Query capability bits before feature use.
+
+WFC variables are cells, values are concrete variants, and neighbor compatibility is a generic binary relation. Cell index is `x + width * (y + height * z)`. Directions in socket arrays are `+x,-x,+y,-y,+z,-z`. Adjacency rules specify the positive axis; inverse traversal uses transposed supports. Missing outside neighbors impose no constraint. Periodic axes wrap, including genuine self-constraints at length one. Border conditions and forbidden subsets use root restrictions.
+
+C and JS callers supply explicit variants and retrieve/map tile and rotation IDs. Zig authoring helpers additionally expand validated proper orthogonal rotations with explicit per-variant or preserved-total integer weights. Count quotas apply to variant IDs in an explicit cell scope; include every relevant rotation when counting a base tile. See `examples/quota.mjs`. Overlapping sample extraction, connectivity, AC-4, entropy selection and incremental repair remain the documented follow-on scope.
+
+## Browser and failure boundaries
+
+`zig build wasm` installs `fitset.wasm`, `fitset.mjs`, `worker.mjs` and development-only `fitset.d.ts` together. Runtime assets have no external imports or package dependencies. The fixed module has 16 MiB linear memory, including a 1 MiB stack and an 8 MiB heap starting after static/stack storage. The separate growth artifact allows a 32 MiB heap within 64 MiB linear memory. The reusable allocator uses 256-byte blocks; small-allocation overhead is visible in practical capacity limits.
+
+JS inputs/results are copied. Handles are instance-bound, seeds/counters support BigInt, and views are refreshed after calls that may grow memory. Wrapper staging allocations are outside the allocation-free core `step` contract. Dispose dependent solvers before models, or dispose the instance. Workers acknowledge final disposal, schedule work through tasks, throttle progress and attach increasing revision IDs to results.
+
+Expected invalid input, OOM and capacity failures are recoverable errors. An internal Zig panic traps without logging/unwinding. A Wasm trap invalidates the entire wrapper instance; cleanup never reenters its allocator. Create a fresh instance afterward. Arbitrary bad pointers, dangling objects and data races violate the C contract; no recovery promise applies to them.

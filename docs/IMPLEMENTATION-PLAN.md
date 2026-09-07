@@ -1,6 +1,6 @@
 # Fitset: Zig CSP + WFC implementation plan
 
-Status: active Zig plan; no implementation tasks completed. Date: 2026-09-06.
+Status: v0.1 implementation and local gates completed; unchecked items below require external qualification or owner release decisions. Date: 2026-09-06.
 Design authority: [ARCHITECTURE.md](./ARCHITECTURE.md). Test specifications: [VALIDATION.md](./VALIDATION.md).
 
 ## 1. Delivery goal
@@ -33,54 +33,54 @@ Wasm compilation starts in M0; M6 adds the usable browser contract. Native/mobil
 
 ### M0 — Freeze the first implementable contracts and build skeleton
 
-- [ ] Pin Zig 0.16.0 and distribution checksums; establish `build.zig`/manifest, modules, feature options, export allowlists and install rules.
-- [ ] Define Debug/ReleaseSafe qualification plus separate ReleaseSmall/ReleaseFast candidates; record target CPU/backend and libc policy.
-- [ ] Select standard utilities by subsystem requirements; do not mandate arenas, pools or `MultiArrayList`.
-- [ ] Finalize Fitset package/public symbol spelling and write public header drafts: IDs, universes, builder/model lifetimes, allocator hooks, workspace query, solver state, step/cancel/reset and bounded output queries.
-- [ ] Define PCG seeding/stream constants, 64-bit draw composition, golden vectors and exact work-unit accounting.
-- [ ] Define model/option limits, overflow policy, reset input capacity, short-buffer behavior and compatibility rules.
+- [x] Pin Zig 0.16.0 and distribution checksums; establish `build.zig`/manifest, modules, feature options, export allowlists and install rules.
+- [x] Define Debug/ReleaseSafe qualification plus separate ReleaseSmall/ReleaseFast candidates; record target CPU/backend and libc policy.
+- [x] Select standard utilities by subsystem requirements; do not mandate arenas, pools or `MultiArrayList`.
+- [x] Finalize Fitset package/public symbol spelling and write public header drafts: IDs, universes, builder/model lifetimes, allocator hooks, workspace query, solver state, step/cancel/reset and bounded output queries.
+- [x] Define PCG seeding/stream constants, 64-bit draw composition, golden vectors and exact work-unit accounting.
+- [x] Define model/option limits, overflow policy, reset input capacity, short-buffer behavior and compatibility rules.
 - [ ] Select and pin initial CI compiler/SDK versions; record target OS/device availability.
-- [ ] Create an independent exhaustive enumerator for tiny test models.
-- [ ] Build native C/C++ consumers against Zig-produced static/shared artifacts; compare C and Zig ABI layouts and error mapping.
-- [ ] Prove direct wasm32-freestanding export, fixed-memory heap initialization, recoverable allocation failure, release/reuse and JS staging operations.
-- [ ] Probe Android NDK linkage and iOS device/simulator slices with tiny C ABI artifacts; record exact SDK/link recipes and unresolved target limitations.
-- [ ] Link/run desktop Python ctypes, Go cgo and Java JNI smoke consumers; keep official language-package distribution outside this milestone.
-- [ ] Record empty-host and minimal-ABI footprint baselines; establish artifact measurement scripts.
+- [x] Create an independent exhaustive enumerator for tiny test models.
+- [x] Build native C/C++ consumers against Zig-produced static/shared artifacts; compare C and Zig ABI layouts and error mapping.
+- [x] Prove direct wasm32-freestanding export, fixed-memory heap initialization, recoverable allocation failure, release/reuse and JS staging operations.
+- [x] Probe Android NDK linkage and iOS device/simulator slices with tiny C ABI artifacts; record exact SDK/link recipes and unresolved target limitations.
+- [x] Link/run desktop Python ctypes, Go cgo and Java JNI smoke consumers; keep official language-package distribution outside this milestone.
+- [x] Record empty-host and minimal-ABI footprint baselines; establish artifact measurement scripts.
 - [ ] Decide licensing and any copied third-party source notices before vendoring code; no runtime dependency fetching.
 
 **Exit:** headers compile as C and C++; Zig static/shared artifacts run in foreign consumers; the Wasm allocation/ABI bridge passes fixed-memory failure and reuse tests; Android and iOS device/simulator link probes succeed. Record unavailable device execution separately; it withholds support claims but does not erase compile/link evidence. A blocked target recipe or bridge must be resolved or explicitly removed from the planned scope before the full solver build proceeds. No working solver is claimed. Tests T01/T02 define ABI/arithmetic contracts; initial T04/T11/T12/T14 evidence establishes feasibility.
 
 ### M1 — Model compiler, domains and bounded storage
 
-- [ ] Implement universes, variables and domain restrictions, including empty and singleton domains.
-- [ ] Implement shared rectangular binary tables and reverse supports; normalize duplicates/self-constraints.
-- [ ] Build incidence lists and stable deterministic registration order.
-- [ ] Compile independent immutable models; capture allocator ownership and transactional failure behavior.
-- [ ] Implement checked workspace layout, alignment, capacity queries and solver initialization cursors; validate before forming Zig slices/aligned pointers.
-- [ ] Implement internal allocator and C callback adaptation, explicit error mapping and cleanup; keep temporary/persistent lifetimes separate.
-- [ ] Add model/storage metrics and exhaustive allocation-failure injection.
+- [x] Implement universes, variables and domain restrictions, including empty and singleton domains.
+- [x] Implement shared rectangular binary tables and reverse supports; normalize duplicates/self-constraints.
+- [x] Build incidence lists and stable deterministic registration order.
+- [x] Compile independent immutable models; capture allocator ownership and transactional failure behavior.
+- [x] Implement checked workspace layout, alignment, capacity queries and solver initialization cursors; validate before forming Zig slices/aligned pointers.
+- [x] Implement internal allocator and C callback adaptation, explicit error mapping and cleanup; keep temporary/persistent lifetimes separate.
+- [x] Add model/storage metrics and exhaustive allocation-failure injection.
 
 **Exit:** malformed input is rejected; valid impossible input remains representable; compilation failures leak nothing and preserve prior builder state. Workspace capacity and alignment tests pass. Tiny model semantics match the independent representation. Tests T02–T04.
 
 ### M2 — Resumable binary propagation
 
-- [ ] Implement directed-arc bitset revision with inner-loop cursors.
-- [ ] Implement fixed-capacity deduplicated scheduling and active-task handling.
-- [ ] Trail domain-word changes before mutation; maintain cardinalities.
-- [ ] Budget initialization, scheduling, scanning and root propagation.
-- [ ] Implement propagation-only `STABLE`, root `UNSAT`, and final validation for fully assigned domains.
-- [ ] Implement phase/status metrics and length-bounded domain queries.
+- [x] Implement directed-arc bitset revision with inner-loop cursors.
+- [x] Implement fixed-capacity deduplicated scheduling and active-task handling.
+- [x] Trail domain-word changes before mutation; maintain cardinalities.
+- [x] Budget initialization, scheduling, scanning and root propagation.
+- [x] Implement propagation-only `STABLE`, root `UNSAT`, and final validation for fully assigned domains.
+- [x] Implement phase/status metrics and length-bounded domain queries.
 
 **Exit:** pruning preserves every enumerated solution; asymmetric/rectangular/self/multiple constraints behave correctly. Quantum sizes 1 and large produce identical fixed points and work totals. No allocator calls occur in `step`. Tests T03–T05, T08.
 
 ### M3 — Complete search and solver lifecycle
 
-- [ ] Add explicit frames for `X=a` / `X!=a`, MRV selection, stable/random ties and uniform/weighted values.
-- [ ] Implement reversible restoration and bounded transient-queue cleanup.
-- [ ] Add complete exhaustion, terminal limits, failed-attempt distinctions and solution validation.
-- [ ] Implement owner-thread cancellation, reset and replacement root restrictions.
-- [ ] Ensure reset preparation does not perform an unbounded hidden clear inside `step` setup.
-- [ ] Add deterministic state traces for tests without shipping trace machinery by default.
+- [x] Add explicit frames for `X=a` / `X!=a`, MRV selection, stable/random ties and uniform/weighted values.
+- [x] Implement reversible restoration and bounded transient-queue cleanup.
+- [x] Add complete exhaustion, terminal limits, failed-attempt distinctions and solution validation.
+- [x] Implement owner-thread cancellation, reset and replacement root restrictions.
+- [x] Ensure reset preparation does not perform an unbounded hidden clear inside `step` setup.
+- [x] Add deterministic state traces for tests without shipping trace machinery by default.
 
 **Exit:** complete mode agrees with exhaustive enumeration on satisfiable/unsatisfiable models. All pause points preserve behavior; trail/decision exhaustion never reports `UNSAT`. Golden vectors and cross-native/Wasm determinism smoke pass. Tests T05–T08.
 
@@ -88,36 +88,36 @@ Wasm compilation starts in M0; M6 adds the usable browser contract. Native/mobil
 
 ### M4 — Authored-tile WFC and bounded greedy generation
 
-- [ ] Compile 2D/3D orthogonal topology and reusable directional relations.
-- [ ] Implement explicit tile variants/rotations, socket compilation and weight-expansion policy.
-- [ ] Implement pins, forbidden subsets, periodic axes, borders and application output mapping.
-- [ ] Add bounded greedy restart mode with unchanged root assumptions.
-- [ ] Provide examples using numeric tiles and supplied data; keep codecs and graphics outside core targets.
-- [ ] Add host-side job revisions and restart-after-edit examples.
-- [ ] Measure the `wfc-small` feature profile against baseline hosts.
+- [x] Compile 2D/3D orthogonal topology and reusable directional relations.
+- [x] Implement explicit tile variants/rotations, socket compilation and weight-expansion policy.
+- [x] Implement pins, forbidden subsets, periodic axes, borders and application output mapping.
+- [x] Add bounded greedy restart mode with unchanged root assumptions.
+- [x] Provide examples using numeric tiles and supplied data; keep codecs and graphics outside core targets.
+- [x] Add host-side job revisions and restart-after-edit examples.
+- [x] Measure the `wfc-small` feature profile against baseline hosts.
 
 **Exit:** tiled outputs pass an independent adjacency/pin validator, including wrapped/self-edge cases. Outputs map correctly to base tile/rotation IDs. Contradictory tilesets produce honest states. First usable native WFC package exists. Tests T06/T08/T09/T13.
 
 ### M5 — Optional count constraints
 
-- [ ] Add feature/capability discovery and rejection when count support is absent.
-- [ ] Compile scopes and membership sets with defined universe/duplicate handling.
-- [ ] Implement resumable count classification and pruning without stale scan summaries.
-- [ ] Schedule count/binary interactions and validate restoration after mixed-constraint failures.
-- [ ] Add tile quota examples mapping base tiles to all relevant variants.
-- [ ] Measure code and workspace increments separately from `wfc-small`.
+- [x] Add feature/capability discovery and rejection when count support is absent.
+- [x] Compile scopes and membership sets with defined universe/duplicate handling.
+- [x] Implement resumable count classification and pruning without stale scan summaries.
+- [x] Schedule count/binary interactions and validate restoration after mixed-constraint failures.
+- [x] Add tile quota examples mapping base tiles to all relevant variants.
+- [x] Measure code and workspace increments separately from `wfc-small`.
 
 **Exit:** count constraints agree with enumeration and remain sound under backtracking and every tested quantum. Disabled builds reject models requiring count. Tests T03/T05/T07/T10.
 
 ### M6 — Browser package and scheduler integration
 
-- [ ] Ship direct Zig Wasm module plus ES wrapper with explicit scalar bridge exports, fixed-memory default and verified import allowlist.
-- [ ] Complete the M0 allocation/staging bridge, capacity reporting, reusable frees and checked pointer/length conversions.
-- [ ] Implement typed JS wrapper with copied inputs/results, owned allocations, instance-bound handles and explicit disposal.
-- [ ] Implement worker start/step/cancel protocol, revision IDs and throttled progress.
-- [ ] Schedule quanta through tasks that allow message processing; verify cancellation is not starved.
-- [ ] Test OOM behavior and module initialization failure; add optional growth profile with heap-view refresh.
-- [ ] Verify full deployed asset list and compressed/raw sizes; no hidden worker/runtime assets omitted.
+- [x] Ship direct Zig Wasm module plus ES wrapper with explicit scalar bridge exports, fixed-memory default and verified import allowlist.
+- [x] Complete the M0 allocation/staging bridge, capacity reporting, reusable frees and checked pointer/length conversions.
+- [x] Implement typed JS wrapper with copied inputs/results, owned allocations, instance-bound handles and explicit disposal.
+- [x] Implement worker start/step/cancel protocol, revision IDs and throttled progress.
+- [x] Schedule quanta through tasks that allow message processing; verify cancellation is not starved.
+- [x] Test OOM behavior and module initialization failure; add optional growth profile with heap-view refresh.
+- [x] Verify full deployed asset list and compressed/raw sizes; no hidden worker/runtime assets omitted.
 - [ ] Test main-thread hosting and worker hosting in real browser engines, including mobile devices.
 
 **Exit:** browser support claims match actual runs. Fixed/growing memory, cancellation, disposal and no-shared-memory deployment tests pass. Measured browser package is reproducible. Tests T08/T11/T13.
@@ -126,29 +126,33 @@ Wasm compilation starts in M0; M6 adds the usable browser contract. Native/mobil
 
 - [ ] Publish native static/shared artifacts and public headers for the qualified target matrix.
 - [ ] Verify Windows DLL allocator boundaries and C/C++ consumer linkage.
-- [ ] Build Zig Android artifacts with verified NDK ABI/API compatibility plus a minimal JNI application; validate final app and ELF page alignment.
-- [ ] Build Zig iOS device/simulator artifacts, final-link with the required Apple SDK/toolchain, package XCFramework slices and verify a Swift/C consumer.
-- [ ] Publish prebuilt CMake/import metadata and a pinned Zig source module; verify native binary consumers need no Zig installation.
-- [ ] Run Python ctypes, Go cgo and Java JNI model/step/cancel/dispose examples against release candidates; define tested runtime versions.
+- [x] Build Zig Android artifacts with verified NDK ABI/API compatibility plus a minimal JNI application; validate final app and ELF page alignment.
+- [x] Build Zig iOS device/simulator artifacts, final-link with the required Apple SDK/toolchain, package XCFramework slices and verify a Swift/C consumer.
+- [x] Prepare local prebuilt CMake/import metadata and a pinned Zig source module; verify native binary consumers need no Zig installation.
+- [x] Run Python ctypes, Go cgo and Java JNI model/step/cancel/dispose examples against release candidates; define tested runtime versions.
 - [ ] Exercise host-owned background jobs, cancellation, result delivery, app pause/resume and disposal.
 - [ ] Run Android/iOS on physical devices; record exact OS, device and toolchain versions.
-- [ ] Keep engine-specific plugins outside generic native packages and support claims.
+- [x] Keep engine-specific plugins outside generic native packages and support claims.
 
 **Exit:** advertised desktop/mobile packages link and execute in real consumers. Device/simulator distinctions and Android 16 KiB-page compatibility are verified. Missing hardware blocks the corresponding support claim. Tests T01/T08/T12.
+
+Implementation notes: authored numeric examples, worker revision handling and quotas are present. Per-unit invariant checkpoints compare phase, RNG, domain/cardinality and search state; deterministic fixtures cross the native/Wasm boundary. Model byte queries and caller allocation accounting cover storage metrics. Local build metadata and CI definitions are present; hosted runner/SDK execution remains unverified. No third-party implementation was copied and no license is presumed.
 
 ### M8 — Qualification and first release
 
 - [ ] Run the complete validation matrix for each enabled profile.
-- [ ] Resolve correctness, lifetime, overflow and instrumentation failures; retain regression fixtures and identify any tooling coverage gaps.
-- [ ] Qualify each shipped optimization mode separately; compare status/solution/work vectors and all explicit failure paths.
-- [ ] Publish compiler pin, upgrade procedure, C ABI version and Zig source compatibility policy.
-- [ ] Publish model/compiler options, final artifact sizes, dependency lists and runtime measurements.
+- [x] Resolve correctness, lifetime, overflow and instrumentation failures; retain regression fixtures and identify any tooling coverage gaps.
+- [x] Qualify each shipped optimization mode separately; compare status/solution/work vectors and all explicit failure paths.
+- [x] Document compiler pin, upgrade procedure, C ABI version and Zig source compatibility policy.
+- [x] Record model/compiler options, final artifact sizes, dependency lists and runtime measurements.
 - [ ] Set tested minimum platform versions and expected workload envelope.
-- [ ] Document API migration policy, all resource/limit states, threading contract and preparation costs.
-- [ ] Freeze initial examples, package contents and checksums; verify clean consumer builds from release artifacts.
+- [x] Document API migration policy, all resource/limit states, threading contract and preparation costs.
+- [x] Freeze initial examples, package contents and checksums; verify clean consumer builds from release artifacts.
 - [ ] Review licensing/attribution and source distribution; tag/publish only through separately authorized release actions.
 
 **Exit:** every advertised capability has its required passing evidence. If a footprint target is missed, document a scope/profile change or revised target before accepting the release; never silently exclude required exports or dependencies from accounting.
+
+Remaining gates are intentional: locally generated packages are not published releases; simulator/emulator execution is not physical-device qualification. Desktop profile/mode checks, installed-asset Chromium/Firefox checks and local package consumers pass. Windows/MSVC execution, Safari, mobile browsers, physical-device lifecycle/thermal tests, Android 16 KiB execution and minimum-OS testing remain open. License selection remains with the owner. See [qualification report](./QUALIFICATION.md) for evidence and exact limits.
 
 ## 4. Meaningful test-first workflow
 

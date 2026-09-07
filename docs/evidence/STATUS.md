@@ -78,3 +78,15 @@ This milestone establishes the toolchain and foreign-call path, not a working so
 - XCFramework contains distinct device/simulator libraries and C module headers. Swift imports the packaged module and executes the C lifecycle fixture on iOS 26.4 simulator; see ios-simulator.json. No physical iOS device was available.
 - Android 16 ARM64 emulator executes a JNI Activity with native model and WFC work on a host executor; result PASS. The signed development APK passes 16 KiB zip alignment; ELF LOAD alignment is 0x4000. The running emulator uses 4096-byte pages, so 16 KiB runtime and physical-device checks remain open. See android-app.json.
 - Windows artifacts cross-compile; MSVC consumer execution still requires a Windows runner. No remote repository/CI run is claimed.
+
+
+## M8
+
+- All three profiles pass Debug, ReleaseSafe, ReleaseSmall and ReleaseFast host gates. The matrix includes independent semantics, propagation soundness, callback OOM, ABI boundaries, browser ownership/OOM and cross-Wasm vectors.
+- Public model allocation-byte query, calling-convention/import macros and named limit/capability constants completed. Zig source imports do not force C exports.
+- Every-unit tests cover word boundaries 1/63/64/65/255/256/257, workspace canaries, queue/cardinality invariants, shared models, cancellation and deterministic phase/RNG/domain checkpoints.
+- Browser trap handling invalidates the instance without native cleanup calls. Installed worker assets acknowledge disposal. Chromium and Firefox rerun successfully; fixed/growth Node suites pass.
+- Artifact hashes exposed a build-option error: all release requests initially selected ReleaseSafe. Standard option handling is fixed; actual Small/Fast modes reran and now have distinct artifacts. A wide-integer model-metric implementation also failed the Wasm size gate; checked 64-bit arithmetic removed the excess runtime code. Both regressions have explicit qualification checks.
+- Native/shared export allowlists, raw/complete browser assets, compressed estimates and compiler support are accounted for. All optimized wfc-small candidates meet size targets. Six runtime fixtures have 100 seeds each.
+- Native C/C++/Python/Go/JNI, CMake imports, Zig source module, Swift simulator and Android emulator consumers pass. Local source archive/clean consumer verification and checksum packaging are provided; no publication.
+- Full report and remaining gates: ../QUALIFICATION.md. Windows execution, Safari, physical/mobile browser tests, 16 KiB runtime, minimum-OS testing, full Zig sanitizer coverage and license choice remain open. Hosted CI is defined but unexecuted.

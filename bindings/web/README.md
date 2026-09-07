@@ -1,12 +1,12 @@
 # Browser package
 
-Build `scripts/zig build wasm --release=safe` and serve `fitset.mjs`, `fitset.d.ts`, `worker.mjs` and `zig-out/bin/fitset.wasm` together. No package manager or runtime dependency. Select `-Dprofile=wfc-count` to enable count constraints. The default is `wfc-small`.
+Build `scripts/zig build wasm --release=safe` and serve the installed `zig-out/bin/` assets together: `fitset.mjs`, `worker.mjs` and `fitset.wasm`. `fitset.d.ts` is development-only. No package manager or runtime dependency. Select `-Dprofile=wfc-count` to enable count constraints. The default is `wfc-small`.
 
 `await Fitset.create(urlOrBytes)` creates an independent instance. Models and solvers belong to that instance; dispose solvers before their model, or dispose the whole instance. Inputs/results are copied. Seeds and counters support BigInt. Default fixed heap: 8 MiB, in 16 MiB Wasm memory, with 1 MiB stack reservation. Out-of-memory is an exception with numeric code 2. Core solver capacities remain independent of that heap limit.
 
 Call `compile` or `compileWfc`, then `createSolver`, then bounded `step` calls until `state` is nonzero. Read `values` only for state `SOLVED`. Mode 0 propagates, mode 1 searches completely, mode 2 uses greedy generation with finite retries. State STABLE is a partial fixed point; UNSAT is a proof; retry/work/capacity limits are not.
 
-For workers, post `{type:'init', wasm:url}` and wait for `ready`. Post `start` with an increasing positive `revision`, a `model` or `wfc` input, optional `options`, optional root `restrictions`, and optional positive `quantum`. Progress is throttled; result messages carry revision, metrics and copied values. Post `cancel` with the current revision; stale cancellation is ignored. `dispose` releases owned objects and closes the worker. Reject stale results in the application too.
+For workers, post `{type:'init', wasm:url}` and wait for `ready`. Post `start` with an increasing positive `revision`, a `model` or `wfc` input, optional `options`, optional root `restrictions`, and optional positive `quantum`. Progress is throttled; result messages carry revision, metrics and copied values. Post `cancel` with the current revision; stale cancellation is ignored. `dispose` releases owned objects, acknowledges with `disposed`, then closes the worker. Reject stale results in the application too.
 
 Worker scheduling uses tasks, so cancel/edit messages run between quanta. Compilation and input preparation remain synchronous inside the worker. The library requires no cross-origin isolation or shared memory. A wrapper error or Wasm trap is never an UNSAT result; discard a trapped instance.
 

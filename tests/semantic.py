@@ -37,3 +37,13 @@ try:
 finally:lib.fitset_model_destroy(m)
 assert not h.live
 print(f'{checked} random models x 3 quanta: exact oracle/status/work agreement; limits PASS')
+# Satisfiable trap: X=0 forces Y!=Z, but another relation requires Y=Z.
+m=h.build([2]*3,[[0,1]]*3,[(0,1,{(0,0),(1,0),(1,1)}),(0,2,{(0,1),(1,0),(1,1)}),(1,2,{(0,0),(1,1)})],weights=[[2**32-1,1]]*3)
+try:
+    metrics,assignment=h.solve(m,3,flags=2,seed=42)
+    assert metrics.state==2 and assignment[0]==1 and assignment[1]==assignment[2] and metrics.failures>0
+    states={h.solve(m,3,mode=2,seed=seed)[0].state for seed in range(20)}
+    assert states=={2,4},states
+finally:lib.fitset_model_destroy(m)
+assert not h.live
+print('Satisfiable greedy failures and complete recovery to a low-weight value: PASS')

@@ -2,9 +2,11 @@
 
 Small embeddable finite-domain CSP library in Zig, with Wave Function Collapse on top and a public C ABI. Intended for desktop/mobile games and applications, plus browser WebAssembly.
 
-**Status: implementation and qualification in progress.** Binary CSP, complete/greedy search, WFC and optional counts are implemented. Platform support claims depend on recorded execution evidence.
+**Status: v0.1 implementation complete; release qualification has remaining platform gates.** Binary CSP, complete/greedy search, authored 2D/3D WFC, optional counts, C ABI and Wasm/worker bindings are implemented. No runtime package dependencies. Licensing awaits owner selection.
 
 - [Build and use](./docs/BUILDING.md)
 - [Design and implementation documents](./docs/README.md)
+- [API and ownership](./docs/API.md)
+- [Qualification report](./docs/QUALIFICATION.md)
 - [Qualification evidence](./docs/evidence/STATUS.md)
 - [Browser wrapper](./bindings/web/README.md)

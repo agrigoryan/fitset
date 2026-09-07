@@ -13,7 +13,7 @@ typedef struct fitset_adjacency { uint32_t axis, from, to; } fitset_adjacency;
  * Missing rules forbid adjacency. Missing nonperiodic neighbors impose no rule.
  * Result is an ordinary owned model, destroyed with fitset_model_destroy.
  * Cell IDs: x + width*(y + height*z). Solver values index the variant mapping. */
-uint32_t fitset_wfc_compile(const fitset_allocator *, const fitset_variant *, uint64_t count,
+FITSET_API uint32_t FITSET_CALL fitset_wfc_compile(const fitset_allocator *, const fitset_variant *, uint64_t count,
     const fitset_grid *, const fitset_adjacency *, uint64_t rule_count, uint32_t sockets, fitset_model **);
 /* Quotas count cells whose chosen variant belongs to members. Map a base tile
  * to all its intended variants explicitly; do not count only one rotation. */
@@ -22,10 +22,10 @@ typedef struct fitset_quota {
     const uint32_t *members; uint64_t member_len;
     uint32_t lo, hi;
 } fitset_quota;
-uint32_t fitset_wfc_compile_quotas(const fitset_allocator *, const fitset_variant *, uint64_t count,
+FITSET_API uint32_t FITSET_CALL fitset_wfc_compile_quotas(const fitset_allocator *, const fitset_variant *, uint64_t count,
     const fitset_grid *, const fitset_adjacency *, uint64_t rule_count, uint32_t sockets,
     const fitset_quota *, uint64_t quota_count, fitset_model **);
-uint32_t fitset_wfc_variants(const fitset_model *, fitset_variant *, uint64_t capacity, uint64_t *required);
+FITSET_API uint32_t FITSET_CALL fitset_wfc_variants(const fitset_model *, fitset_variant *, uint64_t capacity, uint64_t *required);
 #ifdef __cplusplus
 }
 #endif

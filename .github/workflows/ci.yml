@@ -1,0 +1,25 @@
+name: qualify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - name: Bootstrap pinned compiler
+        shell: bash
+        run: |
+          zig_path=$(python scripts/bootstrap-zig.py)
+          echo "FITSET_ZIG=$zig_path" >> "$GITHUB_ENV"
+      - name: Host and Wasm correctness
+        run: python scripts/qualify.py
+      - name: C17 and C++17 native consumers
+        run: python scripts/ci-consumers.py

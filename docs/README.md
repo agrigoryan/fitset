@@ -6,7 +6,7 @@ The Zig design is authoritative. Read these documents in order:
 2. [Implementation plan](./IMPLEMENTATION-PLAN.md): milestones, feasibility probes and acceptance gates.
 3. [Validation specification](./VALIDATION.md): independent correctness, allocation, FFI, target and footprint checks.
 
-The initial toolchain baseline is Zig 0.16.0. Standard-library utilities are implementation choices; no particular container or allocator is mandated. Implementation begins with the plan's M0 contracts and platform probes.
+The initial toolchain baseline is Zig 0.16.0. Standard-library utilities are implementation choices; no particular container or allocator is mandated. The first implementation and local qualification are complete; see [API contract](./API.md), [qualification](./QUALIFICATION.md) and [remaining gates](./evidence/STATUS.md).
 
 ## Research background
 

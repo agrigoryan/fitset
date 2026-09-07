@@ -84,3 +84,15 @@ test "periodic length-one edge uses diagonal semantics" {
     defer m.deinit();
     try std.testing.expectEqual(@as(u64, 0), m.domains.items[0]);
 }
+
+fn allocationFixture(a: std.mem.Allocator) !void {
+    const variants = [_]Variant{.{ .tile = 0, .rotation = 0, .weight = 1, .sockets = .{0} ** 6 }};
+    const adjacency = try socketAdjacency(a, &variants, 2, &.{ .{ .axis = 0, .from = 0, .to = 0 }, .{ .axis = 1, .from = 0, .to = 0 } });
+    defer a.free(adjacency);
+    var m = try compile(a, &variants, .{ .width = 2, .height = 2, .depth = 1, .dimensions = 2, .periodic = 3 }, adjacency);
+    defer m.deinit();
+}
+test "WFC construction allocation failure cleanup" {
+    if (!@import("config").wfc) return error.SkipZigTest;
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, allocationFixture, .{});
+}

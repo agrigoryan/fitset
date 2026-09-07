@@ -1,4 +1,7 @@
+ABI invalid inputs/prefixes/short buffers and 100 propagation-oracle fixtures: PASS
+C callback allocation failure injection: 23 allocation positions PASS
 300 random models x 3 quanta: exact oracle/status/work agreement; limits PASS
+Satisfiable greedy failures and complete recovery to a low-weight value: PASS
 250 mixed count/binary models x 3 quanta agree with enumeration
 WFC 2D/3D adjacency, sockets, periodic/self edges, mappings and greedy retries: PASS
 WFC exact tile quota: PASS

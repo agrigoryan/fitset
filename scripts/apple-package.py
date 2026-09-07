@@ -1,6 +1,7 @@
-import json,pathlib,subprocess
+import json,pathlib,subprocess,time
 root=pathlib.Path(__file__).resolve().parents[1];packages=root/'zig-out/packages'
 framework=packages/'Fitset.xcframework'
+if framework.exists():framework.rename(packages/('Fitset.previous-'+str(time.time_ns())+'.xcframework'))
 if not framework.exists():
     subprocess.run(['xcodebuild','-create-xcframework','-library',str(packages/'ios-device/lib/libfitset.a'),'-headers',str(root/'include'),'-library',str(packages/'ios-simulator/lib/libfitset.a'),'-headers',str(root/'include'),'-output',str(framework)],check=True)
 sdk=subprocess.check_output(['xcrun','--sdk','iphonesimulator','--show-sdk-path'],text=True).strip()

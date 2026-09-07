@@ -10,7 +10,7 @@ class Options(C.Structure):
 class Metrics(C.Structure):
     _fields_=[(x,U) for x in ['struct_size','abi_version','state','reason']]+[(x,Q) for x in ['work','decisions','failures','trail_peak']]+[(x,U) for x in ['restarts','reserved']]
 Pair=U*2
-lib=C.CDLL(os.environ.get('FITSET_LIBRARY',str(root/('zig-out/shared/lib/libfitset.dylib' if sys.platform=='darwin' else 'zig-out/packages/linux-arm64/shared/lib/libfitset.so'))))
+lib=C.CDLL(os.environ.get('FITSET_LIBRARY',str(root/('zig-out/shared/lib/libfitset.dylib' if sys.platform=='darwin' else ('zig-out/shared/bin/fitset.dll' if sys.platform=='win32' else 'zig-out/shared/lib/libfitset.so')))))
 def bind(name,args,ret=U):
     f=getattr(lib,'fitset_'+name);f.argtypes=args;f.restype=ret;return f
 bind('builder_create',[C.POINTER(Allocator),C.POINTER(P)])
@@ -19,6 +19,7 @@ bind('add_universe',[P,U,C.POINTER(U),C.POINTER(U)])
 bind('add_variable',[P,U,C.POINTER(U),Q,U,C.POINTER(U)])
 bind('add_relation',[P,U,U,C.POINTER(Pair),Q,C.POINTER(U)])
 bind('add_count',[P,U,C.POINTER(U),Q,C.POINTER(U),Q,U,U]);
+bind('model_bytes',[P,C.POINTER(Q)]);
 bind('add_binary',[P,U,U,U]);bind('compile',[P,C.POINTER(P)])
 bind('options_default',[C.POINTER(Options)],None)
 bind('workspace_size',[P,C.POINTER(Options),C.POINTER(Q),C.POINTER(U)])
@@ -27,16 +28,25 @@ bind('step',[P,Q,C.POINTER(Q)]);bind('metrics',[P,C.POINTER(Metrics)])
 bind('read_values',[P,U,Q,C.POINTER(U),Q,C.POINTER(Q)])
 bind('read_domain',[P,U,C.POINTER(Q),Q,C.POINTER(Q)])
 bind('cancel',[P])
-crt=C.CDLL(None);crt.posix_memalign.argtypes=[C.POINTER(P),C.c_size_t,C.c_size_t];crt.free.argtypes=[P]
+crt=C.CDLL('ucrtbase') if sys.platform=='win32' else C.CDLL(None)
+if sys.platform=='win32':
+    crt._aligned_malloc.argtypes=[C.c_size_t,C.c_size_t];crt._aligned_malloc.restype=P;crt._aligned_free.argtypes=[P]
+else:
+    crt.posix_memalign.argtypes=[C.POINTER(P),C.c_size_t,C.c_size_t];crt.free.argtypes=[P]
 class Host:
-    def __init__(self):
-        self.live={};self.calls=0
+    def __init__(self,fail_at=None):
+        self.live={};self.calls=0;self.attempts=0
         def alloc(_,n,a):
+            ordinal=self.attempts;self.attempts+=1
+            if ordinal==fail_at:return None
             p=P()
-            if crt.posix_memalign(C.byref(p),max(a,C.sizeof(P)),n):return None
+            if sys.platform=='win32':
+                p=P(crt._aligned_malloc(n,max(a,C.sizeof(P))));
+                if not p:return None
+            elif crt.posix_memalign(C.byref(p),max(a,C.sizeof(P)),n):return None
             self.live[p.value]=(n,a);self.calls+=1;return p.value
         def free(_,p,n,a):
-            assert self.live.pop(p)==(n,a);crt.free(p)
+            assert self.live.pop(p)==(n,a);(crt._aligned_free if sys.platform=="win32" else crt.free)(p)
         self.allocate=ALLOC(alloc);self.release=FREE(free);self.cb=Allocator(None,self.allocate,self.release)
     def build(self,sizes,domains,binaries,weights=None,counts=None):
         b=P();check(lib.fitset_builder_create(C.byref(self.cb),C.byref(b)))

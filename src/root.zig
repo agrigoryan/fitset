@@ -20,15 +20,3 @@ test {
     _ = rng;
     _ = Heap;
 }
-
-comptime {
-    for (@import("std").meta.declarations(wfc_abi)) |d| {
-        if (@import("std").mem.startsWith(u8, d.name, "fitset_")) @export(&@field(wfc_abi, d.name), .{ .name = d.name });
-    }
-    for (@import("std").meta.declarations(solver_abi)) |d| {
-        if (@import("std").mem.startsWith(u8, d.name, "fitset_")) @export(&@field(solver_abi, d.name), .{ .name = d.name });
-    }
-    for (@import("std").meta.declarations(abi)) |d| {
-        if (@import("std").mem.startsWith(u8, d.name, "fitset_")) @export(&@field(abi, d.name), .{ .name = d.name });
-    }
-}

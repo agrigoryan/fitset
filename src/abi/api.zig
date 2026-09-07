@@ -126,6 +126,16 @@ pub fn fitset_compile(h: ?*Handle, out: ?*?*Handle) callconv(.c) u32 {
     dst.* = c;
     return 0;
 }
+pub fn fitset_model_bytes(h: ?*const Handle, out: ?*u64) callconv(.c) u32 {
+    const p = h orelse return status(error.InvalidArgument);
+    const dst = out orelse return status(error.InvalidArgument);
+    if (!p.compiled) return status(error.BadState);
+    const bytes = p.model.allocatedBytes() catch |e| return status(e);
+    const mapping = std.math.mul(u64, p.variants.len, @sizeOf(@import("../wfc/tiles.zig").Variant)) catch return status(error.Overflow);
+    const total = std.math.add(u64, bytes, @sizeOf(Handle)) catch return status(error.Overflow);
+    dst.* = std.math.add(u64, total, mapping) catch return status(error.Overflow);
+    return 0;
+}
 pub fn fitset_model_variables(h: ?*const Handle) callconv(.c) u32 {
     return if (h) |p| @intCast(p.model.variables.items.len) else 0;
 }

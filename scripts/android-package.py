@@ -1,4 +1,4 @@
-import json,pathlib,subprocess,zipfile,os
+import json,pathlib,subprocess,zipfile,os,time
 serial=os.environ.get('FITSET_ANDROID_SERIAL','emulator-5554')
 root=pathlib.Path(__file__).resolve().parents[1];sdk=pathlib.Path.home()/'Library/Android/sdk';out=root/'zig-out/android-app';out.mkdir(exist_ok=True)
 bt=sdk/'build-tools/36.0.0';jar=sdk/'platforms/android-36/android.jar'
@@ -24,6 +24,14 @@ headers=run(bin/'llvm-readelf','-lW',out/'libfitset_jni.so').stdout
 loads=[line for line in headers.splitlines() if line.strip().startswith('LOAD')]
 assert loads and all(int(line.split()[-1],16)>=16384 for line in loads)
 run('adb','-s',serial,'install','--no-incremental','-r',out/'FitsetSmoke.apk')
+run('adb','-s',serial,'shell','am','force-stop','com.fitset.smoke')
+run('adb','-s',serial,'logcat','-c')
 run('adb','-s',serial,'shell','am','start','-n','com.fitset.smoke/.SmokeActivity')
-result={'built':True,'apk_16k_alignment':True,'elf_loads':loads,'emulator_page_size':run('adb','-s',serial,'shell','getconf','PAGESIZE').stdout.strip()}
+deadline=time.monotonic()+30
+while True:
+    log=run('adb','-s',serial,'logcat','-d','-s','FitsetSmoke:I','*:S').stdout
+    if 'PASS' in log:break
+    if time.monotonic()>deadline:raise RuntimeError('Android Activity did not report PASS: '+log)
+    time.sleep(.5)
+result={'executed':True,'runtime':'Android 16 ARM64 emulator','log':log,'built':True,'apk_16k_alignment':True,'elf_loads':loads,'emulator_page_size':run('adb','-s',serial,'shell','getconf','PAGESIZE').stdout.strip()}
 (root/'docs/evidence/android-app.json').write_text(json.dumps(result,indent=2)+'\n');print(result)

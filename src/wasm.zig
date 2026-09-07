@@ -1,5 +1,8 @@
 pub const panic = @import("panic.zig").handler;
 const root = @import("root.zig");
+comptime {
+    _ = @import("c.zig");
+}
 const Heap = root.Heap;
 const std = @import("std");
 const growth = @import("config").wasm_growth;

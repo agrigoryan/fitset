@@ -1,13 +1,14 @@
 {
+  "executed": true,
+  "runtime": "Android 16 ARM64 emulator",
+  "log": "--------- beginning of main\n09-07 00:01:34.219  8104  8145 I FitsetSmoke: PASS native model and WFC\n",
   "built": true,
   "apk_16k_alignment": true,
   "elf_loads": [
-    "  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x0025fc 0x0025fc R   0x4000",
-    "  LOAD           0x0025fc 0x00000000000065fc 0x00000000000065fc 0x008cf4 0x008cf4 R E 0x4000",
-    "  LOAD           0x00b2f0 0x00000000000132f0 0x00000000000132f0 0x0002f0 0x000d10 RW  0x4000",
-    "  LOAD           0x00b5e0 0x00000000000175e0 0x00000000000175e0 0x000000 0x000004 RW  0x4000"
+    "  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x00dd88 0x00dd88 R   0x4000",
+    "  LOAD           0x00dd90 0x0000000000011d90 0x0000000000011d90 0x027560 0x027560 R E 0x4000",
+    "  LOAD           0x0352f0 0x000000000003d2f0 0x000000000003d2f0 0x000530 0x000d10 RW  0x4000",
+    "  LOAD           0x035820 0x0000000000041820 0x0000000000041820 0x000008 0x001060 RW  0x4000"
   ],
-  "emulator_page_size": "4096",
-  "executed": true,
-  "log": "--------- beginning of main\n09-06 23:29:15.083  5491  5562 I FitsetSmoke: PASS native model and WFC\n"
+  "emulator_page_size": "4096"
 }
