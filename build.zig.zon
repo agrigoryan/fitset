@@ -1,0 +1,7 @@
+.{
+    .name = .fitset,
+    .fingerprint = 0x64593dd28235695,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.16.0",
+    .paths = .{ "build.zig", "build.zig.zon", "src", "include", "README.md", "docs", "toolchain.json", ".zig-version" },
+}

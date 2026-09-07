@@ -1,0 +1,99 @@
+[
+  {
+    "check": "ios-device-object",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build-obj",
+      "tests/probe.zig",
+      "-target",
+      "aarch64-ios",
+      "-O",
+      "ReleaseSafe",
+      "-femit-bin=/Users/aram/devel/oss/fitset/zig-out/probes/ios-device.o"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-device-link",
+    "command": [
+      "xcrun",
+      "--sdk",
+      "iphoneos",
+      "clang",
+      "-target",
+      "arm64-apple-ios15.0",
+      "-isysroot",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.4.sdk",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/main.c",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/ios-device.o",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/ios-device"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-simulator-object",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build-obj",
+      "tests/probe.zig",
+      "-target",
+      "aarch64-ios-simulator",
+      "-O",
+      "ReleaseSafe",
+      "-femit-bin=/Users/aram/devel/oss/fitset/zig-out/probes/ios-simulator.o"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "ios-simulator-link",
+    "command": [
+      "xcrun",
+      "--sdk",
+      "iphonesimulator",
+      "clang",
+      "-target",
+      "arm64-apple-ios15.0-simulator",
+      "-isysroot",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.4.sdk",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/main.c",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/ios-simulator.o",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/ios-simulator"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-object",
+    "command": [
+      "/Users/aram/devel/oss/fitset/scripts/zig",
+      "build-obj",
+      "tests/probe.zig",
+      "-target",
+      "aarch64-linux-android",
+      "-O",
+      "ReleaseSafe",
+      "-fPIC",
+      "-femit-bin=/Users/aram/devel/oss/fitset/zig-out/probes/android.o"
+    ],
+    "passed": true,
+    "output": ""
+  },
+  {
+    "check": "android-link",
+    "command": [
+      "/Users/aram/Library/Android/sdk/ndk/27.1.12297006/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android26-clang",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/main.c",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/android.o",
+      "-Wl,-z,max-page-size=16384",
+      "-o",
+      "/Users/aram/devel/oss/fitset/zig-out/probes/android"
+    ],
+    "passed": true,
+    "output": ""
+  }
+]
