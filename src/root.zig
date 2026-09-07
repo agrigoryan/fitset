@@ -1,3 +1,6 @@
+//! Zig API for finite-domain CSP models, bounded solvers, and authored-tile WFC.
+//! Importing this module does not add C exports; those belong to c.zig.
+
 pub const wfc_abi = @import("abi/wfc.zig");
 pub const wfc = @import("wfc/grid.zig");
 pub const tiles = @import("wfc/tiles.zig");
@@ -9,6 +12,7 @@ pub const abi = @import("abi/api.zig");
 pub const model = @import("core/model.zig");
 pub const rng = @import("core/rng.zig");
 pub const Heap = @import("core/heap.zig").Heap;
+
 test {
     _ = wfc;
     _ = tiles;

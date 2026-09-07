@@ -1,15 +1,27 @@
 #!/bin/sh
 set -eu
+
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64) host=aarch64-macos ;;
   Darwin/x86_64) host=x86_64-macos ;;
   Linux/x86_64) host=x86_64-linux ;;
   Linux/aarch64) host=aarch64-linux ;;
-  *) echo 'Use Zig 0.16.0 from toolchain.json' >&2; exit 1 ;;
+  *)
+    echo 'Use Zig 0.16.0 from toolchain.json' >&2
+    exit 1
+    ;;
 esac
+
 exe="$root/.tools/zig-$host-0.16.0/zig"
-if [ -x "$exe" ]; then exec "$exe" "$@"; fi
-if [ "$(zig version)" = 0.16.0 ]; then exec zig "$@"; fi
+if [ -x "$exe" ]; then
+  exec "$exe" "$@"
+fi
+
+if [ "$(zig version)" = 0.16.0 ]; then
+  exec zig "$@"
+fi
+
 echo 'Install Zig 0.16.0 from the checksum-pinned toolchain.json' >&2
 exit 1

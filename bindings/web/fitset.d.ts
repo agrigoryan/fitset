@@ -1,10 +1,13 @@
 export interface Model {
   readonly kind: "model";
 }
+
 export interface Solver {
   readonly kind: "solver";
 }
+
 export interface Options {
+  /** Propagation only, complete search, or greedy generation. */
   mode?: 0 | 1 | 2;
   flags?: number;
   seed?: number | bigint;
@@ -16,6 +19,7 @@ export interface Options {
   restrictionCapacity?: number;
   valueCapacity?: number;
 }
+
 export interface Metrics {
   state: number;
   reason: number;
@@ -25,6 +29,7 @@ export interface Metrics {
   trailPeak: bigint;
   restarts: number;
 }
+
 export interface ModelInput {
   universes: { size: number; weights?: number[] }[];
   variables: { universe: number; values?: number[] }[];
@@ -38,6 +43,7 @@ export interface ModelInput {
     hi: number;
   }[];
 }
+
 export interface WfcInput {
   variants: {
     tile: number;
@@ -54,6 +60,7 @@ export interface WfcInput {
   rules: { axis: number; from: number; to: number }[];
   sockets?: boolean;
 }
+
 export const State: Readonly<
   Record<
     | "RUNNING"
@@ -68,29 +75,47 @@ export const State: Readonly<
     number
   >
 >;
+
+/** Handles belong to this instance; dispose solvers before their model. */
 export class Fitset {
   static create(
     source?: URL | string | ArrayBuffer | ArrayBufferView,
   ): Promise<Fitset>;
   constructor(exports: WebAssembly.Exports);
+
   readonly capabilities: number;
+
   compile(input: ModelInput): Model;
+
   compileWfc(input: WfcInput): Model;
+
   modelBytes(model: Model): bigint;
+
   createSolver(model: Model, options?: Options): Solver;
+
+  /** Work units are deterministic primitives, not a wall-clock duration. */
   step(
     solver: Solver,
     quantum?: number | bigint,
   ): Metrics & { consumed: bigint };
+
   metrics(solver: Solver): Metrics;
+
+  /** Copies the completed assignment; requires SOLVED. */
   values(solver: Solver): Uint32Array;
+
+  /** Replaces all runtime pins; capacities are fixed at solver creation. */
   reset(
     solver: Solver,
     restrictions?: { variable: number; values: number[] }[],
     seed?: number | bigint,
   ): void;
+
   cancel(solver: Solver): void;
+
   disposeSolver(solver: Solver): void;
+
   disposeModel(model: Model): void;
+
   dispose(): void;
 }

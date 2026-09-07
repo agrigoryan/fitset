@@ -1,20 +1,63 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-pub const Error = error{ InvalidArgument, OutOfMemory, UnsupportedFeature, Overflow };
-pub const Universe = struct { size: u32, weights: []u32 };
-pub const Variable = struct { universe: u32, offset: usize, words: usize };
-pub const Relation = struct { x: u32, y: u32, forward: []u64, reverse: []u64 };
-pub const Binary = struct { x: u32, y: u32, relation: u32 };
-pub const Count = struct { scope: []u32, members: []u64, universe: u32, lo: u32, hi: u32 };
-pub fn words(n: u32) usize {
-    return (@as(usize, n) + 63) / 64;
+
+pub const Error = error{
+    InvalidArgument,
+    OutOfMemory,
+    UnsupportedFeature,
+    Overflow,
+};
+
+pub const Universe = struct {
+    size: u32,
+    weights: []u32,
+};
+
+/// A variable's domain occupies [offset, offset + words) in Model.domains.
+pub const Variable = struct {
+    universe: u32,
+    offset: usize,
+    words: usize,
+};
+
+/// Allowed pairs stored as row bitsets in both directions; x/y are universe IDs.
+pub const Relation = struct {
+    x: u32,
+    y: u32,
+    forward: []u64,
+    reverse: []u64,
+};
+
+pub const Binary = struct {
+    x: u32,
+    y: u32,
+    relation: u32,
+};
+
+/// Between lo and hi scoped variables must take a value in the members bitset.
+pub const Count = struct {
+    scope: []u32,
+    members: []u64,
+    universe: u32,
+    lo: u32,
+    hi: u32,
+};
+
+pub fn words(size: u32) usize {
+    return (@as(usize, size) + 63) / 64;
 }
-pub fn mask(v: u32) u64 {
-    return @as(u64, 1) << @as(u6, @truncate(v));
+
+pub fn mask(value: u32) u64 {
+    return @as(u64, 1) << @as(u6, @truncate(value));
 }
-pub fn has(bits: []const u64, v: u32) bool {
-    return bits[v / 64] & mask(v) != 0;
+
+/// The caller must provide a bitset large enough to contain value.
+pub fn has(bits: []const u64, value: u32) bool {
+    return bits[value / 64] & mask(value) != 0;
 }
+
+/// Owns all model allocations. Compile produces an independent snapshot for solvers;
+/// keep that snapshot unchanged and alive while any solver borrows it.
 pub const Model = struct {
     allocator: Allocator,
     universes: std.ArrayList(Universe) = .empty,
@@ -25,227 +68,365 @@ pub const Model = struct {
     counts: std.ArrayList(Count) = .empty,
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
-    pub fn init(a: Allocator) Model {
-        return .{ .allocator = a };
+
+    pub fn init(allocator: Allocator) Model {
+        return .{ .allocator = allocator };
     }
-    pub fn deinit(m: *Model) void {
-        const a = m.allocator;
-        for (m.universes.items) |u| a.free(u.weights);
-        for (m.relations.items) |r| {
-            a.free(r.forward);
-            a.free(r.reverse);
+
+    pub fn deinit(self: *Model) void {
+        const allocator = self.allocator;
+        for (self.universes.items) |universe| allocator.free(universe.weights);
+        for (self.relations.items) |relation| {
+            allocator.free(relation.forward);
+            allocator.free(relation.reverse);
         }
-        for (m.counts.items) |c| {
-            a.free(c.scope);
-            a.free(c.members);
+        for (self.counts.items) |count| {
+            allocator.free(count.scope);
+            allocator.free(count.members);
         }
-        m.universes.deinit(a);
-        m.variables.deinit(a);
-        m.domains.deinit(a);
-        m.relations.deinit(a);
-        m.binaries.deinit(a);
-        m.counts.deinit(a);
-        a.free(m.offsets);
-        a.free(m.incidence);
-        m.* = undefined;
+        self.universes.deinit(allocator);
+        self.variables.deinit(allocator);
+        self.domains.deinit(allocator);
+        self.relations.deinit(allocator);
+        self.binaries.deinit(allocator);
+        self.counts.deinit(allocator);
+        allocator.free(self.offsets);
+        allocator.free(self.incidence);
+        self.* = undefined;
     }
+
     /// Requested live allocation bytes; excludes this inline header and allocator overhead.
-    pub fn allocatedBytes(m: *const Model) Error!u64 {
+    pub fn allocatedBytes(self: *const Model) Error!u64 {
         var total: u64 = 0;
-        inline for (.{ "universes", "variables", "domains", "relations", "binaries", "counts" }) |name| {
-            const list = @field(m, name);
+        const list_names = .{
+            "universes",
+            "variables",
+            "domains",
+            "relations",
+            "binaries",
+            "counts",
+        };
+        inline for (list_names) |name| {
+            const list = @field(self, name);
             try addBytes(&total, list.capacity, @sizeOf(@TypeOf(list.items[0])));
         }
-        try addBytes(&total, m.offsets.len, @sizeOf(usize));
-        try addBytes(&total, m.incidence.len, 4);
-        for (m.universes.items) |u| try addBytes(&total, u.weights.len, 4);
-        for (m.relations.items) |r| {
-            try addBytes(&total, r.forward.len, 8);
-            try addBytes(&total, r.reverse.len, 8);
+        try addBytes(&total, self.offsets.len, @sizeOf(usize));
+        try addBytes(&total, self.incidence.len, 4);
+        for (self.universes.items) |universe| try addBytes(&total, universe.weights.len, 4);
+        for (self.relations.items) |relation| {
+            try addBytes(&total, relation.forward.len, 8);
+            try addBytes(&total, relation.reverse.len, 8);
         }
-        for (m.counts.items) |c| {
-            try addBytes(&total, c.scope.len, 4);
-            try addBytes(&total, c.members.len, 8);
+        for (self.counts.items) |count| {
+            try addBytes(&total, count.scope.len, 4);
+            try addBytes(&total, count.members.len, 8);
         }
         return total;
     }
+
     fn addBytes(total: *u64, len: usize, size: usize) Error!void {
         const bytes = std.math.mul(u64, len, size) catch return error.Overflow;
         total.* = std.math.add(u64, total.*, bytes) catch return error.Overflow;
     }
-    pub fn tasks(m: *const Model) usize {
-        return m.binaries.items.len * 2 + m.counts.items.len;
+
+    pub fn tasks(self: *const Model) usize {
+        return self.binaries.items.len * 2 + self.counts.items.len;
     }
-    pub fn domain(m: *const Model, v: usize) []const u64 {
-        const x = m.variables.items[v];
-        return m.domains.items[x.offset .. x.offset + x.words];
+
+    /// Borrows the initial domain of a valid variable ID, not a solver's live domain.
+    pub fn domain(self: *const Model, variable_id: usize) []const u64 {
+        const variable = self.variables.items[variable_id];
+        return self.domains.items[variable.offset .. variable.offset + variable.words];
     }
-    pub fn addUniverse(m: *Model, n: u32, weights: ?[]const u32) Error!u32 {
-        if (n == 0 or n == std.math.maxInt(u32) or m.universes.items.len >= std.math.maxInt(u32)) return error.InvalidArgument;
-        if (weights) |w| {
-            if (w.len != n) return error.InvalidArgument;
-            for (w) |x| if (x == 0) return error.InvalidArgument;
+
+    /// Copies positive weights; null gives every value weight one.
+    pub fn addUniverse(self: *Model, size: u32, weights: ?[]const u32) Error!u32 {
+        if (size == 0 or size == std.math.maxInt(u32) or
+            self.universes.items.len >= std.math.maxInt(u32))
+        {
+            return error.InvalidArgument;
         }
-        const w = try m.allocator.alloc(u32, n);
-        errdefer m.allocator.free(w);
-        if (weights) |source| @memcpy(w, source) else @memset(w, 1);
-        try m.universes.append(m.allocator, .{ .size = n, .weights = w });
-        return @intCast(m.universes.items.len - 1);
+        if (weights) |values| {
+            if (values.len != size) return error.InvalidArgument;
+            for (values) |weight| {
+                if (weight == 0) return error.InvalidArgument;
+            }
+        }
+
+        const owned_weights = try self.allocator.alloc(u32, size);
+        errdefer self.allocator.free(owned_weights);
+        if (weights) |source| {
+            @memcpy(owned_weights, source);
+        } else {
+            @memset(owned_weights, 1);
+        }
+        try self.universes.append(self.allocator, .{ .size = size, .weights = owned_weights });
+        return @intCast(self.universes.items.len - 1);
     }
-    pub fn addVariable(m: *Model, universe: u32, allowed: ?[]const u32) Error!u32 {
-        if (universe >= m.universes.items.len or m.variables.items.len >= std.math.maxInt(u32)) return error.InvalidArgument;
-        const n = m.universes.items[universe].size;
-        if (allowed) |values| for (values) |v| {
-            if (v >= n) return error.InvalidArgument;
-        };
-        const len = words(n);
-        try m.variables.ensureUnusedCapacity(m.allocator, 1);
-        try m.domains.ensureUnusedCapacity(m.allocator, len);
-        const offset = m.domains.items.len;
-        m.domains.items.len += len;
-        const bits = m.domains.items[offset..];
+
+    /// Copies allowed values into a bitset. Null means the full universe; empty means none.
+    pub fn addVariable(self: *Model, universe: u32, allowed: ?[]const u32) Error!u32 {
+        if (universe >= self.universes.items.len or
+            self.variables.items.len >= std.math.maxInt(u32))
+        {
+            return error.InvalidArgument;
+        }
+        const size = self.universes.items[universe].size;
+        if (allowed) |values| {
+            for (values) |value| {
+                if (value >= size) return error.InvalidArgument;
+            }
+        }
+
+        const word_count = words(size);
+        try self.variables.ensureUnusedCapacity(self.allocator, 1);
+        try self.domains.ensureUnusedCapacity(self.allocator, word_count);
+        const offset = self.domains.items.len;
+        self.domains.items.len += word_count;
+        const bits = self.domains.items[offset..];
         @memset(bits, if (allowed == null) std.math.maxInt(u64) else 0);
         if (allowed) |values| {
-            for (values) |v| bits[v / 64] |= mask(v);
+            for (values) |value| bits[value / 64] |= mask(value);
         }
-        if (n % 64 != 0) bits[len - 1] &= (@as(u64, 1) << @as(u6, @intCast(n % 64))) - 1;
-        m.variables.appendAssumeCapacity(.{ .universe = universe, .offset = offset, .words = len });
-        return @intCast(m.variables.items.len - 1);
-    }
-    pub fn addRelation(m: *Model, x: u32, y: u32, pairs: []const [2]u32) Error!u32 {
-        if (x >= m.universes.items.len or y >= m.universes.items.len or m.relations.items.len >= std.math.maxInt(u32)) return error.InvalidArgument;
-        const nx = m.universes.items[x].size;
-        const ny = m.universes.items[y].size;
-        for (pairs) |p| if (p[0] >= nx or p[1] >= ny) return error.InvalidArgument;
-        const nf = std.math.mul(usize, nx, words(ny)) catch return error.Overflow;
-        const nr = std.math.mul(usize, ny, words(nx)) catch return error.Overflow;
-        const f = try m.allocator.alloc(u64, nf);
-        errdefer m.allocator.free(f);
-        const r = try m.allocator.alloc(u64, nr);
-        errdefer m.allocator.free(r);
-        @memset(f, 0);
-        @memset(r, 0);
-        for (pairs) |p| {
-            f[@as(usize, p[0]) * words(ny) + p[1] / 64] |= mask(p[1]);
-            r[@as(usize, p[1]) * words(nx) + p[0] / 64] |= mask(p[0]);
+        if (size % 64 != 0) {
+            bits[word_count - 1] &= (@as(u64, 1) << @as(u6, @intCast(size % 64))) - 1;
         }
-        try m.relations.append(m.allocator, .{ .x = x, .y = y, .forward = f, .reverse = r });
-        return @intCast(m.relations.items.len - 1);
+        self.variables.appendAssumeCapacity(.{
+            .universe = universe,
+            .offset = offset,
+            .words = word_count,
+        });
+        return @intCast(self.variables.items.len - 1);
     }
-    pub fn addBinary(m: *Model, x: u32, y: u32, relation: u32) Error!void {
-        if (x >= m.variables.items.len or y >= m.variables.items.len or relation >= m.relations.items.len or m.tasks() > std.math.maxInt(u32) - 2) return error.InvalidArgument;
-        const r = m.relations.items[relation];
-        if (m.variables.items[x].universe != r.x or m.variables.items[y].universe != r.y) return error.InvalidArgument;
-        try m.binaries.append(m.allocator, .{ .x = x, .y = y, .relation = relation });
+
+    /// Copies allowed pairs for universes x/y. A relation may serve many constraints.
+    pub fn addRelation(self: *Model, x: u32, y: u32, pairs: []const [2]u32) Error!u32 {
+        if (x >= self.universes.items.len or y >= self.universes.items.len or
+            self.relations.items.len >= std.math.maxInt(u32))
+        {
+            return error.InvalidArgument;
+        }
+        const x_size = self.universes.items[x].size;
+        const y_size = self.universes.items[y].size;
+        for (pairs) |pair| {
+            if (pair[0] >= x_size or pair[1] >= y_size) return error.InvalidArgument;
+        }
+
+        const forward_words = std.math.mul(usize, x_size, words(y_size)) catch
+            return error.Overflow;
+        const reverse_words = std.math.mul(usize, y_size, words(x_size)) catch
+            return error.Overflow;
+        const forward = try self.allocator.alloc(u64, forward_words);
+        errdefer self.allocator.free(forward);
+        const reverse = try self.allocator.alloc(u64, reverse_words);
+        errdefer self.allocator.free(reverse);
+        @memset(forward, 0);
+        @memset(reverse, 0);
+        for (pairs) |pair| {
+            forward[@as(usize, pair[0]) * words(y_size) + pair[1] / 64] |= mask(pair[1]);
+            reverse[@as(usize, pair[1]) * words(x_size) + pair[0] / 64] |= mask(pair[0]);
+        }
+        try self.relations.append(self.allocator, .{
+            .x = x,
+            .y = y,
+            .forward = forward,
+            .reverse = reverse,
+        });
+        return @intCast(self.relations.items.len - 1);
     }
-    pub fn addCount(m: *Model, universe: u32, scope: []const u32, members: []const u32, lo: u32, hi: u32) Error!void {
+
+    /// Constrains variable IDs x/y using a relation with matching endpoint universes.
+    pub fn addBinary(self: *Model, x: u32, y: u32, relation: u32) Error!void {
+        if (x >= self.variables.items.len or y >= self.variables.items.len or
+            relation >= self.relations.items.len or self.tasks() > std.math.maxInt(u32) - 2)
+        {
+            return error.InvalidArgument;
+        }
+        const relation_data = self.relations.items[relation];
+        if (self.variables.items[x].universe != relation_data.x or
+            self.variables.items[y].universe != relation_data.y)
+        {
+            return error.InvalidArgument;
+        }
+        try self.binaries.append(self.allocator, .{
+            .x = x,
+            .y = y,
+            .relation = relation,
+        });
+    }
+
+    /// Copies a unique scope and member set. All scoped variables must share universe.
+    pub fn addCount(
+        self: *Model,
+        universe: u32,
+        scope: []const u32,
+        members: []const u32,
+        lo: u32,
+        hi: u32,
+    ) Error!void {
         if (!@import("config").count) return error.UnsupportedFeature;
-        if (universe >= m.universes.items.len or lo > hi or scope.len > std.math.maxInt(u32) or m.tasks() >= std.math.maxInt(u32)) return error.InvalidArgument;
-        for (scope, 0..) |v, i| {
-            if (v >= m.variables.items.len or m.variables.items[v].universe != universe) return error.InvalidArgument;
-            for (scope[0..i]) |previous| if (previous == v) return error.InvalidArgument;
+        if (universe >= self.universes.items.len or lo > hi or
+            scope.len > std.math.maxInt(u32) or self.tasks() >= std.math.maxInt(u32))
+        {
+            return error.InvalidArgument;
         }
-        const n = m.universes.items[universe].size;
-        for (members) |v| if (v >= n) return error.InvalidArgument;
-        const variables = try m.allocator.dupe(u32, scope);
-        errdefer m.allocator.free(variables);
-        const bits = try m.allocator.alloc(u64, words(n));
-        errdefer m.allocator.free(bits);
-        @memset(bits, 0);
-        for (members) |v| bits[v / 64] |= mask(v);
-        try m.counts.append(m.allocator, .{ .scope = variables, .members = bits, .universe = universe, .lo = lo, .hi = hi });
-    }
-    pub fn compile(m: *const Model) Error!Model {
-        return m.compileWithAllocator(m.allocator);
-    }
-    pub fn compileWithAllocator(m: *const Model, allocator: Allocator) Error!Model {
-        var dst = Model.init(allocator);
-        errdefer dst.deinit();
-        for (m.universes.items) |u| _ = try dst.addUniverse(u.size, u.weights);
-        try dst.variables.appendSlice(dst.allocator, m.variables.items);
-        try dst.domains.appendSlice(dst.allocator, m.domains.items);
-        for (m.relations.items) |r| {
-            const f = try dst.allocator.dupe(u64, r.forward);
-            errdefer dst.allocator.free(f);
-            const rev = try dst.allocator.dupe(u64, r.reverse);
-            errdefer dst.allocator.free(rev);
-            try dst.relations.append(dst.allocator, .{ .x = r.x, .y = r.y, .forward = f, .reverse = rev });
-        }
-        try dst.binaries.appendSlice(dst.allocator, m.binaries.items);
-        for (m.counts.items) |c| {
-            const scope = try dst.allocator.dupe(u32, c.scope);
-            errdefer dst.allocator.free(scope);
-            const members = try dst.allocator.dupe(u64, c.members);
-            errdefer dst.allocator.free(members);
-            try dst.counts.append(dst.allocator, .{ .scope = scope, .members = members, .universe = c.universe, .lo = c.lo, .hi = c.hi });
-        }
-        // Normalize self constraints to the diagonal before ordinary arc revision.
-        for (dst.binaries.items) |b| if (b.x == b.y) {
-            const v = dst.variables.items[b.x];
-            const r = dst.relations.items[b.relation];
-            for (0..dst.universes.items[v.universe].size) |value| {
-                if (r.forward[value * v.words + value / 64] & mask(@intCast(value)) == 0)
-                    dst.domains.items[v.offset + value / 64] &= ~mask(@intCast(value));
+        for (scope, 0..) |variable, index| {
+            if (variable >= self.variables.items.len or
+                self.variables.items[variable].universe != universe)
+            {
+                return error.InvalidArgument;
             }
-        };
-        try dst.makeIncidence();
-        return dst;
-    }
-    fn makeIncidence(m: *Model) Error!void {
-        if (m.tasks() > std.math.maxInt(u32)) return error.Overflow;
-        m.offsets = try m.allocator.alloc(usize, m.variables.items.len + 1);
-        @memset(m.offsets, 0);
-        for (m.binaries.items) |b| {
-            m.offsets[b.x + 1] += 2;
-            if (b.y != b.x) m.offsets[b.y + 1] += 2;
+            for (scope[0..index]) |previous| {
+                if (previous == variable) return error.InvalidArgument;
+            }
         }
-        for (m.counts.items) |c| for (c.scope) |v| {
-            m.offsets[v + 1] += 1;
-        };
-        for (1..m.offsets.len) |i| m.offsets[i] = std.math.add(usize, m.offsets[i], m.offsets[i - 1]) catch return error.Overflow;
-        m.incidence = try m.allocator.alloc(u32, m.offsets[m.offsets.len - 1]);
-        const cursor = try m.allocator.dupe(usize, m.offsets);
-        defer m.allocator.free(cursor);
-        for (m.binaries.items, 0..) |b, i| {
-            for (0..2) |direction| {
-                const t: u32 = @intCast(i * 2 + direction);
-                m.incidence[cursor[b.x]] = t;
-                cursor[b.x] += 1;
-                if (b.y != b.x) {
-                    m.incidence[cursor[b.y]] = t;
-                    cursor[b.y] += 1;
+        const size = self.universes.items[universe].size;
+        for (members) |value| {
+            if (value >= size) return error.InvalidArgument;
+        }
+
+        const variables = try self.allocator.dupe(u32, scope);
+        errdefer self.allocator.free(variables);
+        const bits = try self.allocator.alloc(u64, words(size));
+        errdefer self.allocator.free(bits);
+        @memset(bits, 0);
+        for (members) |value| bits[value / 64] |= mask(value);
+        try self.counts.append(self.allocator, .{
+            .scope = variables,
+            .members = bits,
+            .universe = universe,
+            .lo = lo,
+            .hi = hi,
+        });
+    }
+
+    /// Returns an independently owned snapshot; release it with deinit.
+    pub fn compile(self: *const Model) Error!Model {
+        return self.compileWithAllocator(self.allocator);
+    }
+
+    /// The snapshot uses allocator for every allocation and does not borrow self.
+    pub fn compileWithAllocator(self: *const Model, allocator: Allocator) Error!Model {
+        var compiled = Model.init(allocator);
+        errdefer compiled.deinit();
+        for (self.universes.items) |universe| {
+            _ = try compiled.addUniverse(universe.size, universe.weights);
+        }
+        try compiled.variables.appendSlice(allocator, self.variables.items);
+        try compiled.domains.appendSlice(allocator, self.domains.items);
+        for (self.relations.items) |relation| {
+            const forward = try allocator.dupe(u64, relation.forward);
+            errdefer allocator.free(forward);
+            const reverse = try allocator.dupe(u64, relation.reverse);
+            errdefer allocator.free(reverse);
+            try compiled.relations.append(allocator, .{
+                .x = relation.x,
+                .y = relation.y,
+                .forward = forward,
+                .reverse = reverse,
+            });
+        }
+        try compiled.binaries.appendSlice(allocator, self.binaries.items);
+        for (self.counts.items) |count| {
+            const scope = try allocator.dupe(u32, count.scope);
+            errdefer allocator.free(scope);
+            const members = try allocator.dupe(u64, count.members);
+            errdefer allocator.free(members);
+            try compiled.counts.append(allocator, .{
+                .scope = scope,
+                .members = members,
+                .universe = count.universe,
+                .lo = count.lo,
+                .hi = count.hi,
+            });
+        }
+
+        // Normalize self constraints to the diagonal before ordinary arc revision.
+        for (compiled.binaries.items) |binary| {
+            if (binary.x != binary.y) continue;
+            const variable = compiled.variables.items[binary.x];
+            const relation = compiled.relations.items[binary.relation];
+            for (0..compiled.universes.items[variable.universe].size) |value| {
+                const diagonal = relation.forward[value * variable.words + value / 64];
+                if (diagonal & mask(@intCast(value)) == 0) {
+                    compiled.domains.items[variable.offset + value / 64] &= ~mask(@intCast(value));
                 }
             }
         }
-        for (m.counts.items, 0..) |c, i| for (c.scope) |v| {
-            m.incidence[cursor[v]] = @intCast(m.binaries.items.len * 2 + i);
-            cursor[v] += 1;
-        };
+        try compiled.makeIncidence();
+        return compiled;
+    }
+
+    // CSR adjacency maps each variable to the tasks affected by a domain change.
+    fn makeIncidence(self: *Model) Error!void {
+        if (self.tasks() > std.math.maxInt(u32)) return error.Overflow;
+        self.offsets = try self.allocator.alloc(usize, self.variables.items.len + 1);
+        @memset(self.offsets, 0);
+        for (self.binaries.items) |binary| {
+            self.offsets[binary.x + 1] += 2;
+            if (binary.y != binary.x) self.offsets[binary.y + 1] += 2;
+        }
+        for (self.counts.items) |count| {
+            for (count.scope) |variable| self.offsets[variable + 1] += 1;
+        }
+        for (1..self.offsets.len) |index| {
+            self.offsets[index] = std.math.add(
+                usize,
+                self.offsets[index],
+                self.offsets[index - 1],
+            ) catch return error.Overflow;
+        }
+        self.incidence = try self.allocator.alloc(u32, self.offsets[self.offsets.len - 1]);
+        const cursor = try self.allocator.dupe(usize, self.offsets);
+        defer self.allocator.free(cursor);
+
+        for (self.binaries.items, 0..) |binary, index| {
+            for (0..2) |direction| {
+                const task: u32 = @intCast(index * 2 + direction);
+                self.incidence[cursor[binary.x]] = task;
+                cursor[binary.x] += 1;
+                if (binary.y != binary.x) {
+                    self.incidence[cursor[binary.y]] = task;
+                    cursor[binary.y] += 1;
+                }
+            }
+        }
+        for (self.counts.items, 0..) |count, index| {
+            for (count.scope) |variable| {
+                self.incidence[cursor[variable]] = @intCast(self.binaries.items.len * 2 + index);
+                cursor[variable] += 1;
+            }
+        }
     }
 };
+
 test "model copies inputs, rectangular reverse and self diagonal" {
-    var m = Model.init(std.testing.allocator);
-    defer m.deinit();
-    _ = try m.addUniverse(2, null);
-    _ = try m.addVariable(0, null);
-    const r = try m.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 } });
-    try m.addBinary(0, 0, r);
-    var c = try m.compile();
-    defer c.deinit();
-    try std.testing.expectEqual(@as(u64, 0), c.domains.items[0]);
-    try std.testing.expectEqual(@as(u64, 3), m.domains.items[0]);
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    _ = try builder.addVariable(0, null);
+    const relation = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 } });
+    try builder.addBinary(0, 0, relation);
+
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    try std.testing.expectEqual(@as(u64, 0), compiled.domains.items[0]);
+    try std.testing.expectEqual(@as(u64, 3), builder.domains.items[0]);
 }
-fn allocationFixture(a: Allocator) !void {
-    var m = Model.init(a);
-    defer m.deinit();
-    _ = try m.addUniverse(65, null);
-    _ = try m.addVariable(0, &.{ 0, 64 });
-    _ = try m.addRelation(0, 0, &.{.{ 0, 64 }});
-    try m.addBinary(0, 0, 0);
-    if (@import("config").count) try m.addCount(0, &.{0}, &.{64}, 0, 1);
-    var c = try m.compile();
-    defer c.deinit();
+
+fn allocationFixture(allocator: Allocator) !void {
+    var builder = Model.init(allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(65, null);
+    _ = try builder.addVariable(0, &.{ 0, 64 });
+    _ = try builder.addRelation(0, 0, &.{.{ 0, 64 }});
+    try builder.addBinary(0, 0, 0);
+    if (@import("config").count) try builder.addCount(0, &.{0}, &.{64}, 0, 1);
+
+    var compiled = try builder.compile();
+    defer compiled.deinit();
 }
+
 test "each model allocation may fail without leaks" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, allocationFixture, .{});
 }

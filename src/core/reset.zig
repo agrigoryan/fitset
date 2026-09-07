@@ -1,88 +1,135 @@
 const std = @import("std");
-const md = @import("model.zig");
-pub const Input = struct { variable: u32, values: []const u32 };
-/// Validation/copy is synchronous preparation. Commit only after all checks pass.
-pub fn reset(s: anytype, inputs: []const Input, seed: u64) !void {
-    if (inputs.len > s.memory.restrictions.len) return error.BufferTooSmall;
+const model = @import("model.zig");
+const Restriction = @import("storage.zig").Restriction;
+const Rng = @import("rng.zig").Rng;
+
+pub const Input = struct {
+    variable: u32,
+    values: []const u32,
+};
+
+/// Copies new root restrictions, replacing earlier pins. Inputs must not alias the
+/// workspace. Validation is synchronous; errors leave the existing solve intact.
+pub fn reset(solver: anytype, inputs: []const Input, seed: u64) !void {
+    if (inputs.len > solver.memory.restrictions.len) return error.BufferTooSmall;
     var total: usize = 0;
-    for (inputs, 0..) |r, i| {
-        if (r.variable >= s.model.variables.items.len) return error.InvalidArgument;
-        for (inputs[0..i]) |prior| if (prior.variable == r.variable) return error.InvalidArgument;
-        const n = s.model.universes.items[s.model.variables.items[r.variable].universe].size;
-        for (r.values) |v| if (v >= n) return error.InvalidArgument;
-        total = std.math.add(usize, total, r.values.len) catch return error.Overflow;
+    for (inputs, 0..) |input, index| {
+        if (input.variable >= solver.model.variables.items.len) return error.InvalidArgument;
+        for (inputs[0..index]) |prior| {
+            if (prior.variable == input.variable) return error.InvalidArgument;
+        }
+        const variable = solver.model.variables.items[input.variable];
+        const size = solver.model.universes.items[variable.universe].size;
+        for (input.values) |value| {
+            if (value >= size) return error.InvalidArgument;
+        }
+        total = std.math.add(usize, total, input.values.len) catch return error.Overflow;
     }
-    if (total > s.memory.values.len) return error.BufferTooSmall;
+    if (total > solver.memory.values.len) return error.BufferTooSmall;
+
     var offset: usize = 0;
-    for (inputs, 0..) |r, i| {
-        s.memory.restrictions[i] = .{ .variable = r.variable, .offset = @intCast(offset), .len = @intCast(r.values.len) };
-        @memcpy(s.memory.values[offset..][0..r.values.len], r.values);
-        offset += r.values.len;
+    for (inputs, 0..) |input, index| {
+        solver.memory.restrictions[index] = .{
+            .variable = input.variable,
+            .offset = @intCast(offset),
+            .len = @intCast(input.values.len),
+        };
+        @memcpy(solver.memory.values[offset..][0..input.values.len], input.values);
+        offset += input.values.len;
     }
-    const model = s.model;
-    const memory = s.memory;
-    var options = s.options;
+    const compiled = solver.model;
+    const memory = solver.memory;
+    var options = solver.options;
     options.seed = seed;
-    s.* = .{ .model = model, .memory = memory, .options = options, .rng = @import("rng.zig").Rng.init(seed), .restriction_len = inputs.len };
+    solver.* = .{
+        .model = compiled,
+        .memory = memory,
+        .options = options,
+        .rng = Rng.init(seed),
+        .restriction_len = inputs.len,
+    };
 }
-pub fn tick(s: anytype) void {
-    switch (s.phase) {
+
+/// Applies copied restrictions one value/word per tick, without undo trail entries.
+pub fn tick(solver: anytype) void {
+    switch (solver.phase) {
         .restrict_start => {
-            if (s.cursor == s.restriction_len) {
-                s.cursor = 0;
-                s.clear_next = .seed_queue;
-                s.phase = .clear_queue;
-                s.domains_ready = true;
+            if (solver.cursor == solver.restriction_len) {
+                solver.cursor = 0;
+                solver.clear_next = .seed_queue;
+                solver.phase = .clear_queue;
+                solver.domains_ready = true;
                 return;
             }
-            s.word = 0;
-            s.restrict_index = 0;
-            s.restrict_bits = 0;
-            s.phase = .restrict_scan;
+            solver.word = 0;
+            solver.restrict_index = 0;
+            solver.restrict_bits = 0;
+            solver.phase = .restrict_scan;
         },
         .restrict_scan => {
-            const r = s.memory.restrictions[s.cursor];
-            if (s.restrict_index < r.len) {
-                const value = s.memory.values[r.offset + s.restrict_index];
-                s.restrict_index += 1;
-                if (value / 64 == s.word) s.restrict_bits |= md.mask(value);
-            } else s.phase = .restrict_apply;
+            const restriction = solver.memory.restrictions[solver.cursor];
+            if (solver.restrict_index < restriction.len) {
+                const value = solver.memory.values[restriction.offset + solver.restrict_index];
+                solver.restrict_index += 1;
+                if (value / 64 == solver.word) solver.restrict_bits |= model.mask(value);
+            } else {
+                solver.phase = .restrict_apply;
+            }
         },
         .restrict_apply => {
-            const r = s.memory.restrictions[s.cursor];
-            const v = s.model.variables.items[r.variable];
-            const w = v.offset + s.word;
-            const old = s.memory.domains[w];
-            const bits = old & s.restrict_bits;
-            s.memory.domains[w] = bits;
-            s.memory.cardinalities[r.variable] -= @popCount(old) - @popCount(bits);
-            s.word += 1;
-            if (s.word == v.words) {
-                s.cursor += 1;
-                s.phase = .restrict_start;
+            const restriction = solver.memory.restrictions[solver.cursor];
+            const variable = solver.model.variables.items[restriction.variable];
+            const word_index = variable.offset + solver.word;
+            const old = solver.memory.domains[word_index];
+            const bits = old & solver.restrict_bits;
+            solver.memory.domains[word_index] = bits;
+            solver.memory.cardinalities[restriction.variable] -= @popCount(old) - @popCount(bits);
+            solver.word += 1;
+            if (solver.word == variable.words) {
+                solver.cursor += 1;
+                solver.phase = .restrict_start;
             } else {
-                s.restrict_index = 0;
-                s.restrict_bits = 0;
-                s.phase = .restrict_scan;
+                solver.restrict_index = 0;
+                solver.restrict_bits = 0;
+                solver.phase = .restrict_scan;
             }
         },
         else => unreachable,
     }
 }
 
-pub fn flat(s: anytype, entries: []const @import("storage.zig").Restriction, values: []const u32, seed: u64) !void {
-    if (entries.len > s.memory.restrictions.len or values.len > s.memory.values.len) return error.BufferTooSmall;
-    for (entries, 0..) |r, i| {
-        if (r.variable >= s.model.variables.items.len or r.offset > values.len or r.len > values.len - r.offset) return error.InvalidArgument;
-        for (entries[0..i]) |previous| if (previous.variable == r.variable) return error.InvalidArgument;
-        const n = s.model.universes.items[s.model.variables.items[r.variable].universe].size;
-        for (values[r.offset..][0..r.len]) |v| if (v >= n) return error.InvalidArgument;
+/// C ABI form of reset, with the same transactional and non-aliasing contract.
+pub fn flat(solver: anytype, entries: []const Restriction, values: []const u32, seed: u64) !void {
+    if (entries.len > solver.memory.restrictions.len or values.len > solver.memory.values.len) {
+        return error.BufferTooSmall;
     }
-    @memcpy(s.memory.restrictions[0..entries.len], entries);
-    @memcpy(s.memory.values[0..values.len], values);
-    const m = s.model;
-    const memory = s.memory;
-    var options = s.options;
+    for (entries, 0..) |entry, index| {
+        if (entry.variable >= solver.model.variables.items.len or
+            entry.offset > values.len or entry.len > values.len - entry.offset)
+        {
+            return error.InvalidArgument;
+        }
+        for (entries[0..index]) |previous| {
+            if (previous.variable == entry.variable) return error.InvalidArgument;
+        }
+        const variable = solver.model.variables.items[entry.variable];
+        const size = solver.model.universes.items[variable.universe].size;
+        for (values[entry.offset..][0..entry.len]) |value| {
+            if (value >= size) return error.InvalidArgument;
+        }
+    }
+
+    @memcpy(solver.memory.restrictions[0..entries.len], entries);
+    @memcpy(solver.memory.values[0..values.len], values);
+    const compiled = solver.model;
+    const memory = solver.memory;
+    var options = solver.options;
     options.seed = seed;
-    s.* = .{ .model = m, .memory = memory, .options = options, .rng = @import("rng.zig").Rng.init(seed), .restriction_len = entries.len };
+    solver.* = .{
+        .model = compiled,
+        .memory = memory,
+        .options = options,
+        .rng = Rng.init(seed),
+        .restriction_len = entries.len,
+    };
 }

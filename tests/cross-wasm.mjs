@@ -1,25 +1,34 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { Fitset } from "../bindings/web/fitset.mjs";
-const e = await Fitset.create(
+import { Fitset, State } from "../bindings/web/fitset.mjs";
+
+const engine = await Fitset.create(
   readFileSync(process.env.FITSET_WASM ?? "zig-out/bin/fitset.wasm"),
 );
-for (const v of JSON.parse(readFileSync("zig-out/vectors.json"))) {
-  const m = e.compile(v.model);
-  for (const q of [1, 7, 257]) {
-    const s = e.createSolver(m, { seed: BigInt(v.seed), flags: 3 });
-    let r;
+
+for (const vector of JSON.parse(readFileSync("zig-out/vectors.json"))) {
+  const model = engine.compile(vector.model);
+  for (const quantum of [1, 7, 257]) {
+    const solver = engine.createSolver(model, {
+      seed: BigInt(vector.seed),
+      flags: 3,
+    });
+    let result;
     do {
-      r = e.step(s, q);
-    } while (r.state === 0);
-    assert.equal(r.state, v.state);
-    assert.equal(r.work.toString(), v.work);
-    if (r.state === 2) assert.deepEqual([...e.values(s)], v.values);
-    e.disposeSolver(s);
+      result = engine.step(solver, quantum);
+    } while (result.state === State.RUNNING);
+
+    assert.equal(result.state, vector.state);
+    assert.equal(result.work.toString(), vector.work);
+    if (result.state === State.SOLVED) {
+      assert.deepEqual([...engine.values(solver)], vector.values);
+    }
+    engine.disposeSolver(solver);
   }
-  e.disposeModel(m);
+  engine.disposeModel(model);
 }
-e.dispose();
+engine.dispose();
+
 console.log(
   "40 native/Wasm vectors x 3 quanta: solution, state and work match",
 );

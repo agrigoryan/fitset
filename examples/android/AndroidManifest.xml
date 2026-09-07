@@ -2,7 +2,10 @@
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
   <application android:label="Fitset Smoke" android:hasCode="true" android:extractNativeLibs="false">
     <activity android:name=".SmokeActivity" android:exported="true">
-      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>

@@ -1,1 +1,11 @@
-.{ .name = .fitset_consumer, .fingerprint = 0xdab6def8ae915fa5, .version = "0.0.0", .dependencies = .{ .fitset = .{ .path = "../.." } }, .paths = .{ "build.zig", "build.zig.zon", "main.zig" } }
+.{
+    .name = .fitset_consumer,
+    .fingerprint = 0xdab6def8ae915fa5,
+    .version = "0.0.0",
+    .dependencies = .{ .fitset = .{ .path = "../.." } },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "main.zig",
+    },
+}

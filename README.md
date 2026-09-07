@@ -5,6 +5,7 @@ Small embeddable finite-domain CSP library in Zig, with Wave Function Collapse o
 **Status: v0.1 implementation complete; release qualification has remaining platform gates.** Binary CSP, complete/greedy search, authored 2D/3D WFC, optional counts, C ABI and Wasm/worker bindings are implemented. No runtime package dependencies. Licensing awaits owner selection.
 
 - [Build and use](./docs/BUILDING.md)
+- [Contributing and code style](./CONTRIBUTING.md)
 - [Design and implementation documents](./docs/README.md)
 - [API and ownership](./docs/API.md)
 - [Qualification report](./docs/QUALIFICATION.md)

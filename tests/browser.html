@@ -1,114 +1,130 @@
-<!doctype html><meta charset="utf-8" /><title>
-  Fitset browser qualification
-</title>
-<pre id="result">RUNNING</pre>
-<script type="module">
-  import { Fitset } from "../zig-out/bin/fitset.mjs";
-  const assert = (x, message) => {
-    if (!x) throw new Error(message);
-  };
-  window.testResult = { status: "running" };
-  try {
-    const e = await Fitset.create("../zig-out/bin/fitset.wasm");
-    const input = {
-      universes: [{ size: 2 }],
-      variables: [{ universe: 0 }, { universe: 0 }],
-      relations: [
-        {
-          x: 0,
-          y: 0,
-          pairs: [
-            [0, 1],
-            [1, 0],
-          ],
-        },
-      ],
-      binaries: [{ x: 0, y: 1, relation: 0 }],
-    };
-    const m = e.compile(input),
-      s = e.createSolver(m);
-    let state;
-    do {
-      state = e.step(s, 7);
-    } while (state.state === 0);
-    assert(state.state === 2, "main-thread solution");
-    const values = e.values(s);
-    assert(values[0] !== values[1], "main-thread adjacency");
-    e.dispose();
-    const worker = new Worker("../zig-out/bin/worker.mjs", { type: "module" });
-    const report = await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("worker timeout")),
-        10000,
-      );
-      let cancelled = false,
-        start;
-      worker.onerror = (event) => reject(new Error(event.message));
-      worker.onmessage = ({ data }) => {
-        if (data.type === "error") {
-          clearTimeout(timer);
-          reject(new Error(data.message));
-        }
-        if (data.type === "ready") {
-          start = performance.now();
-          worker.postMessage({
-            type: "start",
-            revision: 1,
-            quantum: 1,
-            model: {
-              universes: [{ size: 2 }],
-              variables: Array.from({ length: 500 }, () => ({ universe: 0 })),
-            },
-          });
-          worker.postMessage({ type: "cancel", revision: 1 });
-        }
-        if (data.type === "result" && data.revision === 1) {
-          assert(data.metrics.state === 7, "worker cancellation");
-          cancelled = true;
-          worker.postMessage({ type: "start", revision: 2, model: input });
-          worker.postMessage({ type: "cancel", revision: 1 });
-        }
-        if (data.type === "result" && data.revision === 2) {
-          assert(
-            cancelled && data.metrics.state === 2,
-            "revision and stale cancellation",
-          );
-          assert(data.values[0] !== data.values[1], "worker adjacency");
-          clearTimeout(timer);
-          resolve({ elapsedMs: performance.now() - start });
-        }
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fitset browser qualification</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+    <script type="module">
+      import { Fitset, State } from "../zig-out/bin/fitset.mjs";
+
+      const assert = (condition, message) => {
+        if (!condition) throw new Error(message);
       };
-      worker.postMessage({
-        type: "init",
-        wasm: new URL("../zig-out/bin/fitset.wasm", location.href).href,
-      });
-    });
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("disposal timeout")),
-        2000,
+
+      window.testResult = { status: "running" };
+      try {
+        const engine = await Fitset.create("../zig-out/bin/fitset.wasm");
+        const input = {
+          universes: [{ size: 2 }],
+          variables: [{ universe: 0 }, { universe: 0 }],
+          relations: [
+            {
+              x: 0,
+              y: 0,
+              pairs: [
+                [0, 1],
+                [1, 0],
+              ],
+            },
+          ],
+          binaries: [{ x: 0, y: 1, relation: 0 }],
+        };
+        const model = engine.compile(input);
+        const solver = engine.createSolver(model);
+        let metrics;
+        do {
+          metrics = engine.step(solver, 7);
+        } while (metrics.state === State.RUNNING);
+        assert(metrics.state === State.SOLVED, "main-thread solution");
+        const values = engine.values(solver);
+        assert(values[0] !== values[1], "main-thread adjacency");
+        engine.dispose();
+
+        const worker = new Worker("../zig-out/bin/worker.mjs", {
+          type: "module",
+        });
+        const report = await new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("worker timeout")),
+            10000,
+          );
+          let cancelled = false;
+          let start;
+          worker.onerror = (event) => reject(new Error(event.message));
+          worker.onmessage = ({ data }) => {
+            if (data.type === "error") {
+              clearTimeout(timer);
+              reject(new Error(data.message));
+            }
+            if (data.type === "ready") {
+              start = performance.now();
+              worker.postMessage({
+                type: "start",
+                revision: 1,
+                quantum: 1,
+                model: {
+                  universes: [{ size: 2 }],
+                  variables: Array.from({ length: 500 }, () => ({
+                    universe: 0,
+                  })),
+                },
+              });
+              worker.postMessage({ type: "cancel", revision: 1 });
+            }
+            if (data.type === "result" && data.revision === 1) {
+              assert(
+                data.metrics.state === State.CANCELLED,
+                "worker cancellation",
+              );
+              cancelled = true;
+              worker.postMessage({ type: "start", revision: 2, model: input });
+              worker.postMessage({ type: "cancel", revision: 1 });
+            }
+            if (data.type === "result" && data.revision === 2) {
+              assert(
+                cancelled && data.metrics.state === State.SOLVED,
+                "revision and stale cancellation",
+              );
+              assert(data.values[0] !== data.values[1], "worker adjacency");
+              clearTimeout(timer);
+              resolve({ elapsedMs: performance.now() - start });
+            }
+          };
+          worker.postMessage({
+            type: "init",
+            wasm: new URL("../zig-out/bin/fitset.wasm", location.href).href,
+          });
+        });
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("disposal timeout")),
+            2000,
+          );
+          worker.addEventListener("message", ({ data }) => {
+            if (data.type === "disposed") {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+          worker.postMessage({ type: "dispose" });
+        });
+        worker.terminate();
+        window.testResult = {
+          status: "pass",
+          userAgent: navigator.userAgent,
+          crossOriginIsolated,
+          ...report,
+        };
+      } catch (error) {
+        window.testResult = { status: "fail", message: error.stack };
+      }
+      document.querySelector("#result").textContent = JSON.stringify(
+        window.testResult,
+        null,
+        2,
       );
-      worker.addEventListener("message", ({ data }) => {
-        if (data.type === "disposed") {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
-      worker.postMessage({ type: "dispose" });
-    });
-    worker.terminate();
-    window.testResult = {
-      status: "pass",
-      userAgent: navigator.userAgent,
-      crossOriginIsolated,
-      ...report,
-    };
-  } catch (error) {
-    window.testResult = { status: "fail", message: error.stack };
-  }
-  document.querySelector("#result").textContent = JSON.stringify(
-    window.testResult,
-    null,
-    2,
-  );
-</script>
+    </script>
+  </body>
+</html>

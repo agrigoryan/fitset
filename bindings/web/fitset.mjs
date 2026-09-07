@@ -1,4 +1,4 @@
-/** Fitset's browser/Node wrapper. Handles belong to exactly one instance. */
+/** Solver outcomes. Only SOLVED permits reading a complete assignment. */
 export const State = Object.freeze({
   RUNNING: 0,
   STABLE: 1,
@@ -10,111 +10,146 @@ export const State = Object.freeze({
   CANCELLED: 7,
   INTERNAL_ERROR: 8,
 });
-const u32 = (n) => {
-  if (!Number.isInteger(n) || n < 0 || n > 0xffffffff)
+
+function u32(value) {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
     throw new RangeError("Expected uint32");
-  return n;
-};
-const u64 = (n) => {
-  if (typeof n === "number" && !Number.isSafeInteger(n))
+  }
+  return value;
+}
+
+function u64(value) {
+  if (typeof value === "number" && !Number.isSafeInteger(value)) {
     throw new RangeError("Use BigInt for large integers");
-  const v = BigInt(n);
-  if (v < 0n || v > 0xffffffffffffffffn)
+  }
+  const integer = BigInt(value);
+  if (integer < 0n || integer > 0xffffffffffffffffn) {
     throw new RangeError("Expected uint64");
-  return v;
-};
-const check = (code) => {
+  }
+  return integer;
+}
+
+function check(code) {
   if (code) throw Object.assign(new Error(`Fitset status ${code}`), { code });
-};
+}
+
+/** Owns one Wasm instance and its handles. Inputs and returned arrays are copied. */
 export class Fitset {
-  #e;
+  #exports;
   #models = new Map();
   #solvers = new Map();
   #closed = false;
+
   static async create(source = new URL("./fitset.wasm", import.meta.url)) {
-    const bytes =
-      source instanceof ArrayBuffer || ArrayBuffer.isView(source)
-        ? source
-        : await (async () => {
-            const r = await fetch(source);
-            if (!r.ok) throw new Error(`Wasm HTTP ${r.status}`);
-            return r.arrayBuffer();
-          })();
+    let bytes = source;
+    if (!(source instanceof ArrayBuffer || ArrayBuffer.isView(source))) {
+      const response = await fetch(source);
+      if (!response.ok) throw new Error(`Wasm HTTP ${response.status}`);
+      bytes = await response.arrayBuffer();
+    }
+
     const { instance } = await WebAssembly.instantiate(bytes, {});
     return new Fitset(instance.exports);
   }
+
   constructor(exports) {
-    // A trap invalidates the whole instance; never call its allocator during unwind.
-    this.#e = Object.fromEntries(
+    this.#exports = Object.fromEntries(
       Object.entries(exports).map(([name, value]) => [
         name,
-        typeof value === "function"
-          ? (...args) => {
-              if (this.#closed) throw new Error("Fitset disposed or trapped");
-              try {
-                return value(...args);
-              } catch (error) {
-                if (error instanceof WebAssembly.RuntimeError) {
-                  this.#closed = true;
-                  this.#models.clear();
-                  this.#solvers.clear();
-                }
-                throw error;
-              }
-            }
-          : value,
+        typeof value === "function" ? this.#guard(value) : value,
       ]),
     );
     if (
       exports.fitset_abi_version() !== 1 ||
       exports.fitset_wasm_options_size() !== 64 ||
       exports.fitset_wasm_metrics_size() !== 56
-    )
+    ) {
       throw new Error("Incompatible Fitset ABI");
-  }
-  get capabilities() {
-    return this.#e.fitset_capabilities();
-  }
-  #view() {
-    return new DataView(this.#e.memory.buffer);
-  }
-  #scope(fn) {
-    if (this.#closed) throw new Error("Fitset disposed");
-    const owned = [];
-    const alloc = (bytes) => {
-      u32(bytes);
-      if (!bytes) return 0;
-      const p = this.#e.fitset_wasm_alloc(bytes) >>> 0;
-      if (!p)
-        throw Object.assign(new Error("Wasm heap exhausted"), { code: 2 });
-      owned.push([p, bytes]);
-      return p;
-    };
-    const array = (values) => {
-      const copy = Array.from(values, u32);
-      const p = alloc(copy.length * 4);
-      const v = this.#view();
-      copy.forEach((x, i) => v.setUint32(p + i * 4, x, true));
-      return [p, copy.length];
-    };
-    try {
-      return fn(alloc, array);
-    } finally {
-      if (!this.#closed)
-        for (const [p, n] of owned.reverse()) this.#e.fitset_wasm_free(p, n);
     }
   }
+
+  #guard(nativeFunction) {
+    return (...args) => {
+      if (this.#closed) throw new Error("Fitset disposed or trapped");
+      try {
+        return nativeFunction(...args);
+      } catch (error) {
+        // A trap invalidates the entire instance, including its allocator.
+        if (error instanceof WebAssembly.RuntimeError) {
+          this.#closed = true;
+          this.#models.clear();
+          this.#solvers.clear();
+        }
+        throw error;
+      }
+    };
+  }
+
+  get capabilities() {
+    return this.#exports.fitset_capabilities();
+  }
+
+  #view() {
+    // memory.grow detaches old views; acquire one after each native call.
+    return new DataView(this.#exports.memory.buffer);
+  }
+
+  #scope(callback) {
+    if (this.#closed) throw new Error("Fitset disposed");
+    const owned = [];
+
+    const allocate = (bytes) => {
+      u32(bytes);
+      if (!bytes) return 0;
+      const pointer = this.#exports.fitset_wasm_alloc(bytes) >>> 0;
+      if (!pointer) {
+        throw Object.assign(new Error("Wasm heap exhausted"), { code: 2 });
+      }
+      owned.push([pointer, bytes]);
+      return pointer;
+    };
+
+    const stageArray = (values) => {
+      const copy = Array.from(values, u32);
+      const pointer = allocate(copy.length * 4);
+      const view = this.#view();
+      copy.forEach((value, index) =>
+        view.setUint32(pointer + index * 4, value, true),
+      );
+      return [pointer, copy.length];
+    };
+
+    try {
+      return callback(allocate, stageArray);
+    } finally {
+      // Staging is temporary. Do not reenter cleanup while unwinding a trap.
+      if (!this.#closed) {
+        for (const [pointer, bytes] of owned.reverse()) {
+          this.#exports.fitset_wasm_free(pointer, bytes);
+        }
+      }
+    }
+  }
+
   #model(handle) {
-    const m = this.#models.get(handle);
-    if (!m) throw new Error("Disposed or foreign model");
-    return m;
+    const model = this.#models.get(handle);
+    if (!model) throw new Error("Disposed or foreign model");
+    return model;
   }
+
   #solver(handle) {
-    const s = this.#solvers.get(handle);
-    if (!s) throw new Error("Disposed or foreign solver");
-    return s;
+    const solver = this.#solvers.get(handle);
+    if (!solver) throw new Error("Disposed or foreign solver");
+    return solver;
   }
-  /** domains are explicit arrays; universes contain {size,weights?}. */
+
+  #ownModel(pointer, variableCount) {
+    const handle = Object.freeze({ kind: "model" });
+    this.#models.set(handle, { pointer, variableCount, solvers: new Set() });
+    return handle;
+  }
+
+  /** Compiles an independent model; omitted variable values mean the full universe. */
   compile({
     universes,
     variables,
@@ -122,85 +157,103 @@ export class Fitset {
     binaries = [],
     counts = [],
   }) {
-    return this.#scope((alloc, array) => {
-      const out = alloc(4);
-      check(this.#e.fitset_wasm_builder_create(out));
-      const b = this.#view().getUint32(out, true);
+    return this.#scope((allocate, stageArray) => {
+      const out = allocate(4);
+      check(this.#exports.fitset_wasm_builder_create(out));
+      const builder = this.#view().getUint32(out, true);
+
       try {
-        for (const u of universes) {
-          const w = u.weights ? array(u.weights) : [0, 0];
-          if (u.weights && w[1] !== u.size)
+        for (const universe of universes) {
+          const [weights, weightCount] = universe.weights
+            ? stageArray(universe.weights)
+            : [0, 0];
+          if (universe.weights && weightCount !== universe.size) {
             throw new RangeError("Weight length");
-          check(this.#e.fitset_add_universe(b, u32(u.size), w[0], out));
-        }
-        for (const v of variables) {
-          const [p, n] = v.values === undefined ? [0, 0] : array(v.values);
+          }
           check(
-            this.#e.fitset_add_variable(
-              b,
-              u32(v.universe),
-              p,
-              BigInt(n),
-              v.values === undefined ? 1 : 0,
+            this.#exports.fitset_add_universe(
+              builder,
+              u32(universe.size),
+              weights,
               out,
             ),
           );
         }
-        for (const r of relations) {
-          for (const pair of r.pairs)
+
+        for (const variable of variables) {
+          const [values, length] =
+            variable.values === undefined
+              ? [0, 0]
+              : stageArray(variable.values);
+          check(
+            this.#exports.fitset_add_variable(
+              builder,
+              u32(variable.universe),
+              values,
+              BigInt(length),
+              variable.values === undefined ? 1 : 0,
+              out,
+            ),
+          );
+        }
+
+        for (const relation of relations) {
+          for (const pair of relation.pairs) {
             if (pair.length !== 2) throw new RangeError("Pair length");
-          const [p, n] = array(r.pairs.flat());
+          }
+          const [pairs, length] = stageArray(relation.pairs.flat());
           check(
-            this.#e.fitset_add_relation(
-              b,
-              u32(r.x),
-              u32(r.y),
-              p,
-              BigInt(n / 2),
+            this.#exports.fitset_add_relation(
+              builder,
+              u32(relation.x),
+              u32(relation.y),
+              pairs,
+              BigInt(length / 2),
               out,
             ),
           );
         }
-        for (const bnd of binaries)
+
+        for (const binary of binaries) {
           check(
-            this.#e.fitset_add_binary(
-              b,
-              u32(bnd.x),
-              u32(bnd.y),
-              u32(bnd.relation),
-            ),
-          );
-        for (const c of counts) {
-          const [sp, sn] = array(c.scope),
-            [mp, mn] = array(c.members);
-          check(
-            this.#e.fitset_add_count(
-              b,
-              u32(c.universe),
-              sp,
-              BigInt(sn),
-              mp,
-              BigInt(mn),
-              u32(c.lo),
-              u32(c.hi),
+            this.#exports.fitset_add_binary(
+              builder,
+              u32(binary.x),
+              u32(binary.y),
+              u32(binary.relation),
             ),
           );
         }
-        check(this.#e.fitset_compile(b, out));
+
+        for (const count of counts) {
+          const [scope, scopeLength] = stageArray(count.scope);
+          const [members, memberLength] = stageArray(count.members);
+          check(
+            this.#exports.fitset_add_count(
+              builder,
+              u32(count.universe),
+              scope,
+              BigInt(scopeLength),
+              members,
+              BigInt(memberLength),
+              u32(count.lo),
+              u32(count.hi),
+            ),
+          );
+        }
+
+        check(this.#exports.fitset_compile(builder, out));
         return this.#ownModel(
           this.#view().getUint32(out, true),
           variables.length,
         );
       } finally {
-        if (!this.#closed) this.#e.fitset_builder_destroy(b);
+        if (!this.#closed) this.#exports.fitset_builder_destroy(builder);
       }
     });
   }
-  #ownModel(ptr, n) {
-    const handle = Object.freeze({ kind: "model" });
-    this.#models.set(handle, { ptr, n, solvers: new Set() });
-    return handle;
-  }
+
+  /** Variant order defines value IDs. Quota members must include each intended rotation. */
   compileWfc({
     variants,
     width,
@@ -212,76 +265,99 @@ export class Fitset {
     sockets = false,
     quotas = [],
   }) {
-    return this.#scope((alloc, array) => {
-      const packed = variants.flatMap((v) => {
-        const sockets = v.sockets ?? [0, 0, 0, 0, 0, 0];
-        if (sockets.length !== 6) throw new RangeError("Six sockets required");
-        return [v.tile, v.rotation ?? 0, v.weight ?? 1, ...sockets];
+    return this.#scope((allocate, stageArray) => {
+      const packedVariants = variants.flatMap((variant) => {
+        const labels = variant.sockets ?? [0, 0, 0, 0, 0, 0];
+        if (labels.length !== 6) throw new RangeError("Six sockets required");
+        return [
+          variant.tile,
+          variant.rotation ?? 0,
+          variant.weight ?? 1,
+          ...labels,
+        ];
       });
-      const [vp] = array(packed),
-        [gp] = array([width, height, depth, dimensions, periodic]);
-      const [rp] = array(rules.flatMap((r) => [r.axis, r.from, r.to]));
-      const out = alloc(4);
+      const [variantPointer] = stageArray(packedVariants);
+      const [gridPointer] = stageArray([
+        width,
+        height,
+        depth,
+        dimensions,
+        periodic,
+      ]);
+      const [rulePointer] = stageArray(
+        rules.flatMap((rule) => [rule.axis, rule.from, rule.to]),
+      );
+      const out = allocate(4);
+
       if (quotas.length) {
-        const qp = alloc(quotas.length * 40);
-        quotas.forEach((q, i) => {
-          const [sp, sn] = array(q.scope),
-            [mp, mn] = array(q.members),
-            v = this.#view(),
-            p = qp + i * 40;
-          v.setUint32(p, sp, true);
-          v.setBigUint64(p + 8, BigInt(sn), true);
-          v.setUint32(p + 16, mp, true);
-          v.setBigUint64(p + 24, BigInt(mn), true);
-          v.setUint32(p + 32, u32(q.lo), true);
-          v.setUint32(p + 36, u32(q.hi), true);
+        // wasm32 quota records use 32-bit pointers but 64-bit lengths/alignment.
+        const quotaPointer = allocate(quotas.length * 40);
+        quotas.forEach((quota, index) => {
+          const [scope, scopeLength] = stageArray(quota.scope);
+          const [members, memberLength] = stageArray(quota.members);
+          const view = this.#view();
+          const record = quotaPointer + index * 40;
+          view.setUint32(record, scope, true);
+          view.setBigUint64(record + 8, BigInt(scopeLength), true);
+          view.setUint32(record + 16, members, true);
+          view.setBigUint64(record + 24, BigInt(memberLength), true);
+          view.setUint32(record + 32, u32(quota.lo), true);
+          view.setUint32(record + 36, u32(quota.hi), true);
         });
         check(
-          this.#e.fitset_wasm_wfc_quotas(
-            vp,
+          this.#exports.fitset_wasm_wfc_quotas(
+            variantPointer,
             variants.length,
-            gp,
-            rp,
+            gridPointer,
+            rulePointer,
             rules.length,
             sockets ? 1 : 0,
-            qp,
+            quotaPointer,
             quotas.length,
             out,
           ),
         );
-      } else
+      } else {
         check(
-          this.#e.fitset_wasm_wfc_compile(
-            vp,
+          this.#exports.fitset_wasm_wfc_compile(
+            variantPointer,
             variants.length,
-            gp,
-            rp,
+            gridPointer,
+            rulePointer,
             rules.length,
             sockets ? 1 : 0,
             out,
           ),
         );
+      }
+
       return this.#ownModel(
         this.#view().getUint32(out, true),
         width * height * depth,
       );
     });
   }
+
+  /** Requested model allocation bytes, excluding allocator bookkeeping. */
   modelBytes(model) {
-    const m = this.#model(model);
-    return this.#scope((alloc) => {
-      const p = alloc(8);
-      check(this.#e.fitset_model_bytes(m.ptr, p));
-      return this.#view().getBigUint64(p, true);
+    const record = this.#model(model);
+    return this.#scope((allocate) => {
+      const out = allocate(8);
+      check(this.#exports.fitset_model_bytes(record.pointer, out));
+      return this.#view().getBigUint64(out, true);
     });
   }
+
+  /** The model remains borrowed until this solver is disposed. */
   createSolver(model, options = {}) {
-    const m = this.#model(model);
-    return this.#scope((alloc) => {
-      const p = alloc(64),
-        out = alloc(4);
-      this.#e.fitset_options_default(p);
-      const v = this.#view();
+    const record = this.#model(model);
+    return this.#scope((allocate) => {
+      const optionsPointer = allocate(64);
+      const out = allocate(4);
+      this.#exports.fitset_options_default(optionsPointer);
+      const view = this.#view();
+
+      // Version-1 C ABI offsets; constructor and native layout tests check this contract.
       for (const [key, offset] of Object.entries({
         mode: 8,
         flags: 12,
@@ -290,116 +366,147 @@ export class Fitset {
         restarts: 48,
         restrictionCapacity: 52,
         valueCapacity: 56,
-      }))
-        if (options[key] !== undefined)
-          v.setUint32(p + offset, u32(options[key]), true);
+      })) {
+        if (options[key] !== undefined) {
+          view.setUint32(optionsPointer + offset, u32(options[key]), true);
+        }
+      }
       for (const [key, offset] of Object.entries({
         seed: 16,
         workLimit: 24,
         decisionLimit: 32,
-      }))
-        if (options[key] !== undefined)
-          v.setBigUint64(p + offset, u64(options[key]), true);
-      check(this.#e.fitset_wasm_solver_create(m.ptr, p, out));
+      })) {
+        if (options[key] !== undefined) {
+          view.setBigUint64(optionsPointer + offset, u64(options[key]), true);
+        }
+      }
+
+      check(
+        this.#exports.fitset_wasm_solver_create(
+          record.pointer,
+          optionsPointer,
+          out,
+        ),
+      );
       const handle = Object.freeze({ kind: "solver" });
       this.#solvers.set(handle, {
-        ptr: this.#view().getUint32(out, true),
+        pointer: this.#view().getUint32(out, true),
         model,
       });
-      m.solvers.add(handle);
+      record.solvers.add(handle);
       return handle;
     });
   }
+
+  /** Runs at most quantum primitive work units; the caller schedules between calls. */
   step(solver, quantum = 257) {
-    const s = this.#solver(solver);
-    return this.#scope((alloc) => {
-      const used = alloc(8);
-      check(this.#e.fitset_step(s.ptr, u64(quantum), used));
+    const record = this.#solver(solver);
+    return this.#scope((allocate) => {
+      const used = allocate(8);
+      check(this.#exports.fitset_step(record.pointer, u64(quantum), used));
       return {
         ...this.metrics(solver),
         consumed: this.#view().getBigUint64(used, true),
       };
     });
   }
+
   metrics(solver) {
-    const s = this.#solver(solver);
-    return this.#scope((alloc) => {
-      const p = alloc(56);
-      this.#view().setUint32(p, 56, true);
-      check(this.#e.fitset_metrics(s.ptr, p));
-      const v = this.#view();
+    const record = this.#solver(solver);
+    return this.#scope((allocate) => {
+      const out = allocate(56);
+      this.#view().setUint32(out, 56, true);
+      check(this.#exports.fitset_metrics(record.pointer, out));
+      const view = this.#view();
       return {
-        state: v.getUint32(p + 8, true),
-        reason: v.getUint32(p + 12, true),
-        work: v.getBigUint64(p + 16, true),
-        decisions: v.getBigUint64(p + 24, true),
-        failures: v.getBigUint64(p + 32, true),
-        trailPeak: v.getBigUint64(p + 40, true),
-        restarts: v.getUint32(p + 48, true),
+        state: view.getUint32(out + 8, true),
+        reason: view.getUint32(out + 12, true),
+        work: view.getBigUint64(out + 16, true),
+        decisions: view.getBigUint64(out + 24, true),
+        failures: view.getBigUint64(out + 32, true),
+        trailPeak: view.getBigUint64(out + 40, true),
+        restarts: view.getUint32(out + 48, true),
       };
     });
   }
+
+  /** Returns an owned copy; throws unless the solver has reached SOLVED. */
   values(solver) {
-    const s = this.#solver(solver),
-      m = this.#model(s.model);
-    return this.#scope((alloc) => {
-      const p = alloc(m.n * 4),
-        required = alloc(8);
+    const record = this.#solver(solver);
+    const { variableCount } = this.#model(record.model);
+    return this.#scope((allocate) => {
+      const out = allocate(variableCount * 4);
+      const required = allocate(8);
       check(
-        this.#e.fitset_read_values(
-          s.ptr,
+        this.#exports.fitset_read_values(
+          record.pointer,
           0,
-          BigInt(m.n),
-          p,
-          BigInt(m.n),
+          BigInt(variableCount),
+          out,
+          BigInt(variableCount),
           required,
         ),
       );
-      return new Uint32Array(this.#e.memory.buffer, p, m.n).slice();
+      return new Uint32Array(
+        this.#exports.memory.buffer,
+        out,
+        variableCount,
+      ).slice();
     });
   }
+
+  /** Replaces runtime pins. Restriction/value capacities were reserved at creation. */
   reset(solver, restrictions = [], seed = 42n) {
-    const s = this.#solver(solver);
-    this.#scope((alloc, array) => {
-      const flat = [],
-        entries = [];
-      for (const r of restrictions) {
-        entries.push(r.variable, flat.length, r.values.length);
-        flat.push(...r.values);
+    const record = this.#solver(solver);
+    this.#scope((allocate, stageArray) => {
+      const values = [];
+      const entries = [];
+      for (const restriction of restrictions) {
+        entries.push(
+          restriction.variable,
+          values.length,
+          restriction.values.length,
+        );
+        values.push(...restriction.values);
       }
-      const [ep, en] = array(entries),
-        [vp, vn] = array(flat);
+      const [entryPointer, entryLength] = stageArray(entries);
+      const [valuePointer, valueLength] = stageArray(values);
       check(
-        this.#e.fitset_reset(
-          s.ptr,
-          ep,
-          BigInt(en / 3),
-          vp,
-          BigInt(vn),
+        this.#exports.fitset_reset(
+          record.pointer,
+          entryPointer,
+          BigInt(entryLength / 3),
+          valuePointer,
+          BigInt(valueLength),
           u64(seed),
         ),
       );
     });
   }
+
   cancel(solver) {
-    check(this.#e.fitset_cancel(this.#solver(solver).ptr));
+    check(this.#exports.fitset_cancel(this.#solver(solver).pointer));
   }
+
   disposeSolver(solver) {
-    const s = this.#solver(solver);
-    this.#e.fitset_wasm_solver_destroy(s.ptr);
-    this.#model(s.model).solvers.delete(solver);
+    const record = this.#solver(solver);
+    this.#exports.fitset_wasm_solver_destroy(record.pointer);
+    this.#model(record.model).solvers.delete(solver);
     this.#solvers.delete(solver);
   }
+
   disposeModel(model) {
-    const m = this.#model(model);
-    if (m.solvers.size) throw new Error("Dispose dependent solvers first");
-    this.#e.fitset_model_destroy(m.ptr);
+    const record = this.#model(model);
+    if (record.solvers.size) throw new Error("Dispose dependent solvers first");
+    this.#exports.fitset_model_destroy(record.pointer);
     this.#models.delete(model);
   }
+
+  /** Disposes solvers before models. Repeated disposal is harmless. */
   dispose() {
     if (this.#closed) return;
-    for (const s of this.#solvers.keys()) this.disposeSolver(s);
-    for (const m of this.#models.keys()) this.disposeModel(m);
+    for (const solver of this.#solvers.keys()) this.disposeSolver(solver);
+    for (const model of this.#models.keys()) this.disposeModel(model);
     this.#closed = true;
   }
 }

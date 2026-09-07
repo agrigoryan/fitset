@@ -1,13 +1,15 @@
 import { Fitset, State } from "./fitset.mjs";
-let engine,
-  model,
-  solver,
-  revision = 0,
-  scheduled = false,
-  quantum = 257,
-  lastProgress = 0,
-  initializing = false;
-function clear() {
+
+let engine;
+let model;
+let solver;
+let revision = 0;
+let scheduled = false;
+let quantum = 257;
+let lastProgress = 0;
+let initializing = false;
+
+function clearJob() {
   if (solver) {
     engine.cancel(solver);
     engine.disposeSolver(solver);
@@ -18,20 +20,27 @@ function clear() {
     model = null;
   }
 }
-function failed(error) {
+
+function handleFailure(error) {
   if (error instanceof WebAssembly.RuntimeError) {
+    // The entire instance is invalid; releasing its handles would reenter Wasm.
     engine = null;
     model = null;
     solver = null;
     initializing = false;
-  } else clear();
+  } else {
+    clearJob();
+  }
 }
+
 function schedule() {
   if (!scheduled && solver) {
     scheduled = true;
+    // A task boundary lets cancel/edit messages run before the next quantum.
     setTimeout(tick, 0);
   }
 }
+
 function tick() {
   scheduled = false;
   if (!solver) return;
@@ -56,9 +65,10 @@ function tick() {
     }
   } catch (error) {
     postMessage({ type: "error", revision, message: error.message });
-    failed(error);
+    handleFailure(error);
   }
 }
+
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === "init") {
@@ -72,19 +82,22 @@ self.onmessage = async ({ data }) => {
     }
     if (!engine) throw new Error("Initialize first");
     if (data.type === "start") {
-      if (!Number.isSafeInteger(data.revision) || data.revision <= revision)
+      if (!Number.isSafeInteger(data.revision) || data.revision <= revision) {
         throw new Error("Revision must increase");
-      clear();
+      }
+      clearJob();
       revision = data.revision;
       quantum = data.quantum ?? 257;
-      if (!Number.isSafeInteger(quantum) || quantum <= 0)
+      if (!Number.isSafeInteger(quantum) || quantum <= 0) {
         throw new RangeError("Positive quantum required");
+      }
       model = data.wfc
         ? engine.compileWfc(data.wfc)
         : engine.compile(data.model);
       solver = engine.createSolver(model, data.options);
-      if (data.restrictions)
+      if (data.restrictions) {
         engine.reset(solver, data.restrictions, data.options?.seed ?? 42n);
+      }
       schedule();
     } else if (data.type === "cancel") {
       if (data.revision !== revision) return;
@@ -93,16 +106,19 @@ self.onmessage = async ({ data }) => {
         schedule();
       }
     } else if (data.type === "dispose") {
-      clear();
+      clearJob();
       engine.dispose();
       engine = null;
       postMessage({ type: "disposed" });
       close();
-    } else throw new Error("Unknown worker message");
+    } else {
+      throw new Error("Unknown worker message");
+    }
   } catch (error) {
     if (data.type === "init") initializing = false;
-    if (data.type === "start" || error instanceof WebAssembly.RuntimeError)
-      failed(error);
+    if (data.type === "start" || error instanceof WebAssembly.RuntimeError) {
+      handleFailure(error);
+    }
     postMessage({ type: "error", revision, message: error.message });
   }
 };
