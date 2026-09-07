@@ -1,6 +1,6 @@
 {
-  "platform": "macOS-26.5-arm64-arm-64bit",
-  "library_sha256": "82eb44032d7068ef1fb1e884794a80fa71be46f3aeedab3995df50ab6c5ca79a",
+  "platform": "macOS-26.5-arm64-arm-64bit-Mach-O",
+  "library_sha256": "8a33c0dab8431df521e518b362c2cb4d01a001db91f377f0db33e0e370720f0d",
   "profile": "wfc-count",
   "mode": "ReleaseSafe",
   "zig": "0.16.0",
@@ -13,52 +13,52 @@
       "status_counts": {
         "2": 100
       },
-      "cold_first_solve_us": 115.958,
+      "cold_first_solve_us": 107.458,
       "measurements": {
         "prepare_us": {
-          "median": 46.25,
-          "p95": 53.959,
-          "max": 308.792
+          "median": 53.0,
+          "p95": 56.417,
+          "max": 81.625
         },
         "workspace_allocate_init_us": {
-          "median": 2.416,
-          "p95": 5.291,
-          "max": 24.334
+          "median": 2.042,
+          "p95": 2.292,
+          "max": 4.792
         },
         "reset_us": {
-          "median": 0.5,
-          "p95": 0.709,
-          "max": 1.083
+          "median": 0.542,
+          "p95": 0.625,
+          "max": 1.042
         },
         "solve_including_init_validation_us": {
-          "median": 103.7705,
-          "p95": 110.958,
-          "max": 144.208
+          "median": 109.5,
+          "p95": 116.792,
+          "max": 127.625
         },
         "copy_us": {
-          "median": 0.75,
-          "p95": 1.042,
-          "max": 1.583
+          "median": 0.833,
+          "p95": 1.041,
+          "max": 1.5
         },
         "independent_validate_us": {
-          "median": 112.9165,
-          "p95": 121.125,
-          "max": 144.666
+          "median": 147.97899999999998,
+          "p95": 155.416,
+          "max": 170.875
         },
         "reset_cancel_us": {
-          "median": 0.667,
-          "p95": 0.917,
-          "max": 4.0
+          "median": 0.791,
+          "p95": 0.875,
+          "max": 1.209
         },
         "destroy_us": {
-          "median": 7.2295,
-          "p95": 11.792,
-          "max": 18.417
+          "median": 6.666,
+          "p95": 7.125,
+          "max": 8.375
         },
         "quantum_max_us": {
-          "median": 1.541,
-          "p95": 2.542,
-          "max": 6.417
+          "median": 1.25,
+          "p95": 1.625,
+          "max": 11.75
         },
         "model_bytes": {
           "median": 31720.0,
@@ -66,9 +66,9 @@
           "max": 31720
         },
         "workspace_bytes": {
-          "median": 1606784.0,
-          "p95": 1606784,
-          "max": 1606784
+          "median": 1607032.0,
+          "p95": 1607032,
+          "max": 1607032
         },
         "trail_peak": {
           "median": 256.0,
@@ -103,52 +103,52 @@
       "status_counts": {
         "2": 100
       },
-      "cold_first_solve_us": 112.583,
+      "cold_first_solve_us": 118.875,
       "measurements": {
         "prepare_us": {
-          "median": 34.2915,
-          "p95": 45.25,
-          "max": 80.75
+          "median": 40.6875,
+          "p95": 43.5,
+          "max": 66.458
         },
         "workspace_allocate_init_us": {
-          "median": 2.333,
-          "p95": 3.625,
-          "max": 9.583
+          "median": 2.0,
+          "p95": 2.125,
+          "max": 2.292
         },
         "reset_us": {
-          "median": 0.5,
-          "p95": 0.667,
-          "max": 1.084
+          "median": 0.541,
+          "p95": 0.584,
+          "max": 0.666
         },
         "solve_including_init_validation_us": {
-          "median": 104.834,
-          "p95": 118.917,
-          "max": 188.541
+          "median": 110.0,
+          "p95": 116.875,
+          "max": 121.792
         },
         "copy_us": {
-          "median": 0.75,
-          "p95": 1.375,
-          "max": 8.084
+          "median": 0.792,
+          "p95": 0.875,
+          "max": 1.125
         },
         "independent_validate_us": {
-          "median": 59.854,
-          "p95": 68.958,
-          "max": 90.333
+          "median": 85.7915,
+          "p95": 91.791,
+          "max": 108.75
         },
         "reset_cancel_us": {
-          "median": 0.667,
-          "p95": 1.041,
-          "max": 3.125
+          "median": 0.791,
+          "p95": 0.834,
+          "max": 1.041
         },
         "destroy_us": {
-          "median": 6.7295,
-          "p95": 12.5,
-          "max": 18.834
+          "median": 6.333,
+          "p95": 6.625,
+          "max": 14.375
         },
         "quantum_max_us": {
-          "median": 1.583,
-          "p95": 5.791,
-          "max": 22.667
+          "median": 1.291,
+          "p95": 1.625,
+          "max": 11.708
         },
         "model_bytes": {
           "median": 8888.0,
@@ -156,9 +156,9 @@
           "max": 8888
         },
         "workspace_bytes": {
-          "median": 1600032.0,
-          "p95": 1600032,
-          "max": 1600032
+          "median": 1600280.0,
+          "p95": 1600280,
+          "max": 1600280
         },
         "trail_peak": {
           "median": 64.0,
@@ -193,52 +193,52 @@
       "status_counts": {
         "2": 100
       },
-      "cold_first_solve_us": 204.084,
+      "cold_first_solve_us": 163.625,
       "measurements": {
         "prepare_us": {
-          "median": 35.125,
-          "p95": 58.458,
-          "max": 87.125
+          "median": 42.041,
+          "p95": 48.916,
+          "max": 71.125
         },
         "workspace_allocate_init_us": {
-          "median": 2.458,
-          "p95": 5.041,
-          "max": 18.792
+          "median": 2.042,
+          "p95": 2.25,
+          "max": 3.25
         },
         "reset_us": {
-          "median": 0.5,
-          "p95": 0.75,
-          "max": 1.0
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 0.792
         },
         "solve_including_init_validation_us": {
-          "median": 138.64600000000002,
-          "p95": 180.666,
-          "max": 228.25
+          "median": 146.10399999999998,
+          "p95": 157.0,
+          "max": 191.125
         },
         "copy_us": {
-          "median": 0.75,
-          "p95": 1.125,
-          "max": 1.708
+          "median": 0.792,
+          "p95": 0.875,
+          "max": 1.417
         },
         "independent_validate_us": {
-          "median": 45.291,
-          "p95": 58.292,
-          "max": 131.541
+          "median": 59.9165,
+          "p95": 66.459,
+          "max": 77.459
         },
         "reset_cancel_us": {
-          "median": 0.667,
-          "p95": 1.042,
-          "max": 28.083
+          "median": 0.75,
+          "p95": 0.917,
+          "max": 1.416
         },
         "destroy_us": {
-          "median": 7.1665,
-          "p95": 20.208,
-          "max": 53.625
+          "median": 6.916,
+          "p95": 7.625,
+          "max": 11.833
         },
         "quantum_max_us": {
-          "median": 1.6875,
-          "p95": 11.459,
-          "max": 20.458
+          "median": 1.458,
+          "p95": 5.792,
+          "max": 13.0
         },
         "model_bytes": {
           "median": 9752.0,
@@ -246,9 +246,9 @@
           "max": 9752
         },
         "workspace_bytes": {
-          "median": 1600352.0,
-          "p95": 1600352,
-          "max": 1600352
+          "median": 1600600.0,
+          "p95": 1600600,
+          "max": 1600600
         },
         "trail_peak": {
           "median": 168.0,
@@ -283,27 +283,27 @@
       "status_counts": {
         "5": 100
       },
-      "cold_first_solve_us": 3.625,
+      "cold_first_solve_us": 5.167,
       "measurements": {
         "prepare_us": {
-          "median": 21.458,
-          "p95": 26.541,
-          "max": 31.042
+          "median": 24.667,
+          "p95": 28.75,
+          "max": 39.708
         },
         "workspace_allocate_init_us": {
-          "median": 1.75,
-          "p95": 2.209,
-          "max": 2.333
+          "median": 1.958,
+          "p95": 2.042,
+          "max": 3.292
         },
         "reset_us": {
-          "median": 0.5,
-          "p95": 0.625,
-          "max": 0.667
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 1.0
         },
         "solve_including_init_validation_us": {
-          "median": 2.709,
-          "p95": 3.542,
-          "max": 3.875
+          "median": 2.917,
+          "p95": 3.125,
+          "max": 5.167
         },
         "copy_us": {
           "median": 0.083,
@@ -311,24 +311,24 @@
           "max": 0.208
         },
         "independent_validate_us": {
-          "median": 0.084,
+          "median": 0.083,
           "p95": 0.125,
           "max": 0.167
         },
         "reset_cancel_us": {
-          "median": 0.625,
-          "p95": 0.833,
-          "max": 0.875
+          "median": 0.75,
+          "p95": 0.791,
+          "max": 1.708
         },
         "destroy_us": {
-          "median": 4.542,
-          "p95": 5.708,
-          "max": 5.792
+          "median": 5.75,
+          "p95": 5.917,
+          "max": 8.417
         },
         "quantum_max_us": {
-          "median": 1.0835,
-          "p95": 1.417,
-          "max": 1.667
+          "median": 1.208,
+          "p95": 1.333,
+          "max": 2.375
         },
         "model_bytes": {
           "median": 1312.0,
@@ -336,9 +336,9 @@
           "max": 1312
         },
         "workspace_bytes": {
-          "median": 560.0,
-          "p95": 560,
-          "max": 560
+          "median": 808.0,
+          "p95": 808,
+          "max": 808
         },
         "trail_peak": {
           "median": 0.0,
@@ -373,52 +373,52 @@
       "status_counts": {
         "2": 100
       },
-      "cold_first_solve_us": 126.792,
+      "cold_first_solve_us": 121.625,
       "measurements": {
         "prepare_us": {
-          "median": 37.063,
-          "p95": 46.75,
-          "max": 70.042
+          "median": 43.709,
+          "p95": 48.291,
+          "max": 57.833
         },
         "workspace_allocate_init_us": {
-          "median": 2.334,
-          "p95": 3.5,
-          "max": 8.083
+          "median": 2.041,
+          "p95": 2.125,
+          "max": 2.625
         },
         "reset_us": {
-          "median": 0.5,
-          "p95": 0.625,
-          "max": 26.0
+          "median": 0.542,
+          "p95": 0.584,
+          "max": 0.75
         },
         "solve_including_init_validation_us": {
-          "median": 109.812,
-          "p95": 133.125,
-          "max": 161.125
+          "median": 111.5,
+          "p95": 124.667,
+          "max": 136.0
         },
         "copy_us": {
-          "median": 0.75,
-          "p95": 1.0,
-          "max": 8.583
+          "median": 0.833,
+          "p95": 0.916,
+          "max": 1.125
         },
         "independent_validate_us": {
-          "median": 32.958,
-          "p95": 38.0,
-          "max": 69.792
+          "median": 43.6455,
+          "p95": 50.084,
+          "max": 58.25
         },
         "reset_cancel_us": {
-          "median": 0.667,
-          "p95": 0.833,
-          "max": 2.875
+          "median": 0.791,
+          "p95": 0.875,
+          "max": 7.833
         },
         "destroy_us": {
-          "median": 7.375,
-          "p95": 10.792,
-          "max": 22.542
+          "median": 7.291,
+          "p95": 7.625,
+          "max": 9.0
         },
         "quantum_max_us": {
-          "median": 1.75,
-          "p95": 3.792,
-          "max": 25.208
+          "median": 1.708,
+          "p95": 6.416,
+          "max": 9.208
         },
         "model_bytes": {
           "median": 9120.0,
@@ -426,9 +426,9 @@
           "max": 9120
         },
         "workspace_bytes": {
-          "median": 1600040.0,
-          "p95": 1600040,
-          "max": 1600040
+          "median": 1600288.0,
+          "p95": 1600288,
+          "max": 1600288
         },
         "trail_peak": {
           "median": 64.0,
@@ -463,52 +463,52 @@
       "status_counts": {
         "3": 100
       },
-      "cold_first_solve_us": 4.583,
+      "cold_first_solve_us": 5.25,
       "measurements": {
         "prepare_us": {
-          "median": 32.188,
-          "p95": 39.458,
-          "max": 95.208
+          "median": 38.209,
+          "p95": 43.792,
+          "max": 46.834
         },
         "workspace_allocate_init_us": {
-          "median": 2.4165,
-          "p95": 3.25,
-          "max": 5.667
+          "median": 2.0,
+          "p95": 2.542,
+          "max": 2.625
         },
         "reset_us": {
-          "median": 2.25,
-          "p95": 3.25,
-          "max": 20.875
+          "median": 1.917,
+          "p95": 2.417,
+          "max": 21.042
         },
         "solve_including_init_validation_us": {
-          "median": 3.916,
-          "p95": 5.041,
-          "max": 5.959
+          "median": 3.75,
+          "p95": 4.75,
+          "max": 6.416
         },
         "copy_us": {
           "median": 0.084,
           "p95": 0.125,
-          "max": 0.167
+          "max": 0.208
         },
         "independent_validate_us": {
-          "median": 0.083,
+          "median": 0.084,
           "p95": 0.125,
           "max": 0.166
         },
         "reset_cancel_us": {
-          "median": 0.625,
-          "p95": 0.792,
-          "max": 0.875
+          "median": 0.75,
+          "p95": 0.916,
+          "max": 1.25
         },
         "destroy_us": {
-          "median": 6.5,
-          "p95": 8.0,
-          "max": 13.709
+          "median": 6.208,
+          "p95": 7.167,
+          "max": 8.25
         },
         "quantum_max_us": {
-          "median": 0.959,
-          "p95": 1.334,
-          "max": 2.25
+          "median": 0.875,
+          "p95": 1.125,
+          "max": 1.959
         },
         "model_bytes": {
           "median": 8456.0,
@@ -516,9 +516,9 @@
           "max": 8456
         },
         "workspace_bytes": {
-          "median": 1600032.0,
-          "p95": 1600032,
-          "max": 1600032
+          "median": 1600280.0,
+          "p95": 1600280,
+          "max": 1600280
         },
         "trail_peak": {
           "median": 0.0,

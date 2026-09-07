@@ -1,0 +1,12 @@
+--- a/src/core/ac4.zig
++++ b/src/core/ac4.zig
+@@ -81,7 +81,8 @@
+             } else {
+                 // The inverse relation is the shared reverse-support index.
+                 const row_offset = state.removed_value * source.words;
+-                state.support_bits = reverse[row_offset + state.reverse_word];
++                state.support_bits = reverse[row_offset + state.reverse_word] &
++                    solver.memory.domains[source.offset + state.reverse_word];
+                 state.support_word = state.reverse_word;
+                 state.reverse_word += 1;
+                 solver.phase = .ac4_decrement;

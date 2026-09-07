@@ -27,6 +27,15 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     module.addOptions("config", native.options(b, settings, growth));
+    const benchmark_module = b.createModule(.{
+        .root_source_file = b.path("bench/kernel.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    benchmark_module.addImport("fitset", module);
+    const benchmark = b.addExecutable(.{ .name = "fitset-benchmark", .root_module = benchmark_module });
+    b.step("benchmark", "Run native solver timings and separate phase profiles (JSONL on stderr)")
+        .dependOn(&b.addRunArtifact(benchmark).step);
     const library = native.add(b, target, settings, if (shared) .dynamic else .static, archive_tool);
     native.install(b, b.getInstallStep(), library, settings, "");
     const example_library = if (shared)

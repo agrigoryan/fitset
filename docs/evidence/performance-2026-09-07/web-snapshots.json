@@ -1,0 +1,21 @@
+{
+  "node": "v26.8.1",
+  "wasm_sha256": "dfaf66593d51f1fba491c7f8c60b96e98aa5b50ab2010e6b222084c3e85438cc",
+  "notes": "Node/V8; three warmups then eleven samples; cached supports; reused workspace; domains copied one variable at a time; no rendering",
+  "records": [
+    {
+      "name": "roads-280",
+      "cells": 280,
+      "solve_median_ms": 0.7418329999999997,
+      "domains_median_ms": 0.13854200000000105,
+      "assignment_median_ms": 0.0018749999999982947
+    },
+    {
+      "name": "voxels-700",
+      "cells": 700,
+      "solve_median_ms": 0.4771250000000009,
+      "domains_median_ms": 0.288458999999996,
+      "assignment_median_ms": 0.0012079999999983215
+    }
+  ]
+}

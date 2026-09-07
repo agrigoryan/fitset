@@ -1,0 +1,43 @@
+--- a/src/core/model.zig
++++ b/src/core/model.zig
+@@ -363,8 +363,8 @@
+         self.offsets = try self.allocator.alloc(usize, self.variables.items.len + 1);
+         @memset(self.offsets, 0);
+         for (self.binaries.items) |binary| {
+-            self.offsets[binary.x + 1] += 2;
+-            if (binary.y != binary.x) self.offsets[binary.y + 1] += 2;
++            self.offsets[binary.x + 1] += 1;
++            self.offsets[binary.y + 1] += 1;
+         }
+         for (self.counts.items) |count| {
+             for (count.scope) |variable| self.offsets[variable + 1] += 1;
+@@ -381,15 +381,10 @@
+         defer self.allocator.free(cursor);
+
+         for (self.binaries.items, 0..) |binary, index| {
+-            for (0..2) |direction| {
+-                const task: u32 = @intCast(index * 2 + direction);
+-                self.incidence[cursor[binary.x]] = task;
+-                cursor[binary.x] += 1;
+-                if (binary.y != binary.x) {
+-                    self.incidence[cursor[binary.y]] = task;
+-                    cursor[binary.y] += 1;
+-                }
+-            }
++            self.incidence[cursor[binary.y]] = @intCast(index * 2);
++            cursor[binary.y] += 1;
++            self.incidence[cursor[binary.x]] = @intCast(index * 2 + 1);
++            cursor[binary.x] += 1;
+         }
+         for (self.counts.items, 0..) |count, index| {
+             for (count.scope) |variable| {
+--- a/src/core/selection.zig
++++ b/src/core/selection.zig
+@@ -144,7 +144,6 @@
+             const binaries = solver.model.binaries.items.len;
+             if (task < binaries * 2) {
+                 solver.selection.incidence += 1;
+-                if (task % 2 != 0) return;
+                 const binary = solver.model.binaries.items[task / 2];
+                 if (binary.x != binary.y and solver.memory.cardinalities[binary.x] > 1 and
+                     solver.memory.cardinalities[binary.y] > 1)

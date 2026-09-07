@@ -278,7 +278,7 @@ for fixture in fixtures:
     )
 evidence = root / "docs/evidence"
 with (evidence / "runtime.csv").open("w") as output:
-    writer = csv.DictWriter(output, fieldnames=rows[0])
+    writer = csv.DictWriter(output, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
 (evidence / "runtime.json").write_text(

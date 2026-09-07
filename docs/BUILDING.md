@@ -79,4 +79,9 @@ Run `python3 scripts/bootstrap-zig.py` to install the checksum-pinned compiler i
 
 Verification: `python3 scripts/qualify.py` runs all profiles in all four build modes with independent oracles and Wasm comparison. `python3 scripts/ci-consumers.py` tests installed static/shared CMake consumers. macOS measurements use `scripts/measure.py`; the runtime study uses `scripts/benchmark.py` with a count-enabled shared library selected by `FITSET_LIBRARY`. CI definitions exist for Linux, macOS and Windows; no hosted run is claimed until a remote is configured and a run succeeds.
 
+For native timings without FFI overhead, run
+`scripts/zig build benchmark --release=safe -Dprofile=wfc-count` (JSONL on stderr). `node bench/web-snapshots.mjs`
+measures the example models and snapshot copying after a count-enabled Wasm build.
+See the [performance study](./PERFORMANCE.md) for methodology and reproduction commands.
+
 For a compiler upgrade, change `.zig-version`, `toolchain.json` and launcher/build metadata together; verify official checksums; rerun host gates, platform final links, source/C consumers, browser tests and footprint measurements before adopting it. Do not infer compatibility from a successful compiler invocation. A system installation is optional; `scripts/zig` prefers the pinned project-local compiler.

@@ -8,6 +8,9 @@ The Zig design is authoritative. Read these documents in order:
 
 The initial toolchain baseline is Zig 0.16.0. Standard-library utilities are implementation choices; no particular container or allocator is mandated. The first implementation and local qualification are complete; see [API contract](./API.md), [qualification](./QUALIFICATION.md) and [remaining gates](./evidence/STATUS.md).
 
+[Performance study](./PERFORMANCE.md): native and Wasm measurements, small optimization
+prototypes, tradeoffs and reproduction commands.
+
 ## Research background
 
 These reports preserve earlier evaluations and source citations. Their language choices, recommendations and historical status statements do not override the Zig TDD. Measurements concern the evaluated libraries, not an implemented Fitset library.

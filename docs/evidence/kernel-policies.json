@@ -1,7 +1,7 @@
 {
   "description": "Synthetic host fixture including workspace allocation and C ABI calls; five runs, fixed seed 42",
   "platform": "macOS-26.5-arm64-arm-64bit-Mach-O",
-  "base_commit": "6acdc603ae122934b3383d46e6418143b2e4d10b",
+  "base_commit": "22cca0d6abc800da3bcee8f495b5a7a186ec3fc1",
   "library_sha256": "8a33c0dab8431df521e518b362c2cb4d01a001db91f377f0db33e0e370720f0d",
   "source_sha256": {
     "src/abi/api.zig": "f269eb2bbeba0c9fc1a6efae2848cd9e6490cc594f1a89d3c94289e60713a45d",
@@ -38,7 +38,7 @@
       "work": 4697,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.028
+      "median_host_ms": 0.021
     },
     {
       "fixture": "checkerboard-8x8",
@@ -49,7 +49,7 @@
       "work": 5021,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.027
+      "median_host_ms": 0.02
     },
     {
       "fixture": "checkerboard-8x8",
@@ -60,7 +60,7 @@
       "work": 7610,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.038
+      "median_host_ms": 0.029
     },
     {
       "fixture": "checkerboard-8x8",
@@ -71,7 +71,7 @@
       "work": 5307,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.025
+      "median_host_ms": 0.028
     },
     {
       "fixture": "checkerboard-8x8",
@@ -82,7 +82,7 @@
       "work": 5634,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.026
+      "median_host_ms": 0.036
     },
     {
       "fixture": "checkerboard-8x8",
@@ -93,7 +93,7 @@
       "work": 8217,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.039
+      "median_host_ms": 0.053
     },
     {
       "fixture": "dense-compatibility-5x5",
@@ -115,7 +115,7 @@
       "work": 51458,
       "decisions": 25,
       "failures": 0,
-      "median_host_ms": 0.155
+      "median_host_ms": 0.153
     },
     {
       "fixture": "dense-compatibility-5x5",
@@ -126,7 +126,7 @@
       "work": 414251,
       "decisions": 25,
       "failures": 0,
-      "median_host_ms": 1.337
+      "median_host_ms": 1.365
     },
     {
       "fixture": "dense-compatibility-5x5",
@@ -137,7 +137,7 @@
       "work": 56497,
       "decisions": 25,
       "failures": 0,
-      "median_host_ms": 0.167
+      "median_host_ms": 0.149
     },
     {
       "fixture": "dense-compatibility-5x5",
@@ -148,7 +148,7 @@
       "work": 50974,
       "decisions": 25,
       "failures": 0,
-      "median_host_ms": 0.15
+      "median_host_ms": 0.141
     },
     {
       "fixture": "dense-compatibility-5x5",
@@ -159,7 +159,7 @@
       "work": 413664,
       "decisions": 25,
       "failures": 0,
-      "median_host_ms": 1.329
+      "median_host_ms": 1.303
     },
     {
       "fixture": "equality-chain-32",
@@ -170,7 +170,7 @@
       "work": 73270,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.207
+      "median_host_ms": 0.174
     },
     {
       "fixture": "equality-chain-32",
@@ -181,7 +181,7 @@
       "work": 81270,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.212
+      "median_host_ms": 0.193
     },
     {
       "fixture": "equality-chain-32",
@@ -192,7 +192,7 @@
       "work": 150151,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.446
+      "median_host_ms": 0.431
     },
     {
       "fixture": "equality-chain-32",
@@ -203,7 +203,7 @@
       "work": 73073,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.195
+      "median_host_ms": 0.188
     },
     {
       "fixture": "equality-chain-32",
@@ -225,7 +225,7 @@
       "work": 149951,
       "decisions": 1,
       "failures": 0,
-      "median_host_ms": 0.443
+      "median_host_ms": 0.44
     },
     {
       "fixture": "unsat-clique-5",
@@ -236,7 +236,7 @@
       "work": 9197,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.034
+      "median_host_ms": 0.032
     },
     {
       "fixture": "unsat-clique-5",
@@ -247,7 +247,7 @@
       "work": 8462,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.03
+      "median_host_ms": 0.033
     },
     {
       "fixture": "unsat-clique-5",
@@ -258,7 +258,7 @@
       "work": 15146,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.058
+      "median_host_ms": 0.056
     },
     {
       "fixture": "unsat-clique-5",
@@ -269,7 +269,7 @@
       "work": 9992,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.034
+      "median_host_ms": 0.036
     },
     {
       "fixture": "unsat-clique-5",
@@ -280,7 +280,7 @@
       "work": 9279,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.037
+      "median_host_ms": 0.035
     },
     {
       "fixture": "unsat-clique-5",
@@ -291,7 +291,7 @@
       "work": 15885,
       "decisions": 23,
       "failures": 24,
-      "median_host_ms": 0.06
+      "median_host_ms": 0.059
     }
   ]
 }
