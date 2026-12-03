@@ -87,6 +87,52 @@ test "step reports work exhaustion only when another tick is requested" {
     try std.testing.expectEqual(State.solved, solver.state);
 }
 
+test "overlapping quotas resume and reset with a dirty bit in the final scope word" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    var scope: [130]u32 = undefined;
+    var reverse: [130]u32 = undefined;
+    for (&scope, &reverse, 0..) |*member, *other, index| {
+        _ = try builder.addVariable(0, null);
+        member.* = @intCast(scope.len - index - 1);
+        other.* = @intCast(index);
+    }
+    try builder.addCount(0, &scope, &.{1}, 1, 1);
+    try builder.addCount(0, &reverse, &.{1}, 0, 1);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{.{ .variable = 0, .value = 1 }});
+
+    while (solver.state == .running and solver.phase != .count_dirty) _ = solver.step(1);
+    try std.testing.expectEqual(.count_dirty, solver.phase);
+    try std.testing.expectEqual(@as(usize, 2), solver.count_mask_word);
+    try std.testing.expectEqual(@as(usize, 3), solver.count_mask_end);
+    solver.cancel();
+    try solver.reset(&.{}, 42);
+    while (solver.state == .running and solver.phase != .count_apply) _ = solver.step(1);
+    try std.testing.expectEqual(.count_apply, solver.phase);
+    _ = solver.step(2);
+    solver.cancel();
+
+    var reference_work: ?u64 = null;
+    for ([_]u64{ 1, 13, 4096 }) |quantum| {
+        try solver.reset(&.{}, 42);
+        while (solver.state == .running) _ = solver.step(quantum);
+        try std.testing.expectEqual(State.solved, solver.state);
+        try std.testing.expectEqual(@as(u64, 1), solver.decisions);
+        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+        for (solver.memory.assignment[1..]) |value| try std.testing.expectEqual(@as(u32, 0), value);
+        if (reference_work) |work| try std.testing.expectEqual(work, solver.work);
+        reference_work = solver.work;
+    }
+}
+
 test "backtrack invalidates a settled quota before revisiting its restored scope" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
