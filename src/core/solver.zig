@@ -266,7 +266,9 @@ pub const Solver = struct {
         // Each increment consumes work, so the u64 work ceiling bounds the generation.
         if (self.options.propagation != .ac3) self.propagation.generation += 1;
         // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
-        if (self.memory.degrees.len != 0) self.selection.generation +|= 1;
+        if (self.memory.degrees.len != 0) {
+            self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
+        }
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;

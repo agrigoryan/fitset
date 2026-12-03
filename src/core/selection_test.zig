@@ -206,7 +206,7 @@ test "binary degree cache invalidates neighbors of a newly assigned variable" {
     try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[0].generation);
 
     try solver.reset(&.{}, 42);
-    solver.selection.generation = std.math.maxInt(u32);
+    solver.selection.generation = @import("selection.zig").disabled_generation;
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u64, 4), solver.selection.best_degree);
     try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[0].generation);

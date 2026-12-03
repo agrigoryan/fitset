@@ -13,7 +13,8 @@ pub const Degree = struct {
     value: u32 = 0,
 };
 
-const disabled_generation = std.math.maxInt(u32);
+const degree_upper_bound: u32 = 1 << 31;
+pub const disabled_generation = degree_upper_bound - 1;
 
 pub const WdegBlock = struct {
     generation: u32 = 0,
@@ -136,7 +137,8 @@ fn scoreMrv(solver: anytype, cardinality: u32, variable: u32) void {
 pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[task / 2];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
-    solver.memory.degrees[neighbor].generation = 0;
+    // Until undo, an invalidated degree is still an upper bound on the live degree.
+    solver.memory.degrees[neighbor].generation |= degree_upper_bound;
     if (solver.memory.wdeg_blocks.len != 0) {
         // Losing an active edge can only worsen a score. A different winner stays best.
         const block = &solver.memory.wdeg_blocks[neighbor / 64];
@@ -179,6 +181,18 @@ fn beginDegree(solver: anytype, variable: usize) void {
             solver.selection.degree = cached.value;
             scoreWeightedDegree(solver);
             return;
+        }
+        if (solver.memory.wdeg_blocks.len != 0 and
+            cached.generation == (solver.selection.generation | degree_upper_bound))
+        {
+            const best = solver.selection.wdeg_block;
+            const cardinality = solver.memory.cardinalities[variable];
+            const upper = @max(1, cached.value);
+            if (best.cardinality > 1 and @as(u128, cardinality) * best.degree >=
+                @as(u128, best.cardinality) * upper)
+            {
+                return;
+            }
         }
     }
     solver.selection.degree = 0;
