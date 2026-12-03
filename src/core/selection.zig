@@ -63,6 +63,7 @@ pub const MrvBlock = struct {
 pub const State = struct {
     weights_ready: bool = false,
     invalidate_neighbors: bool = false,
+    became_singleton: bool = false,
     generation: u32 = 1,
     hints_set: bool = false,
     last_conflict: ?u32 = null,
@@ -70,7 +71,6 @@ pub const State = struct {
     degree: u64 = 0,
     incidence: usize = 0,
     scope_index: usize = 0,
-    scope_epoch: u64 = 0,
     unassigned: u32 = 0,
     block: MrvBlock = .{},
     block_remaining: u64 = 0,
@@ -421,10 +421,9 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
             } else {
                 const index = task - binaries * 2;
-                const cached = solver.memory.count_cache[index].scope_activity;
-                const epoch = solver.selection.scope_epoch;
-                if (epoch != std.math.maxInt(u64) and cached & ~@as(u64, 1) == epoch) {
-                    if (cached & 1 != 0) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
+                const cached = solver.memory.count_cache[index];
+                if (cached.unassigned_epoch == solver.selection.generation) {
+                    if (cached.unassigned >= 2) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
                     solver.selection.incidence += 1;
                 } else {
                     solver.selection.scope_index = 0;
@@ -437,17 +436,19 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const task = solver.model.incidence[solver.selection.incidence];
             const binaries = solver.model.binaries.items.len;
             const count = solver.model.counts.items[task - binaries * 2];
-            if (solver.selection.scope_index < count.scope.len and solver.selection.unassigned < 2) {
+            if (solver.selection.scope_index < count.scope.len and
+                (solver.selection.generation != disabled_generation or solver.selection.unassigned < 2))
+            {
                 const variable = count.scope[solver.selection.scope_index];
                 if (solver.memory.cardinalities[variable] > 1) solver.selection.unassigned += 1;
                 solver.selection.scope_index += 1;
             } else {
-                const active = solver.selection.unassigned >= 2;
-                const epoch = solver.selection.scope_epoch;
-                if (epoch != std.math.maxInt(u64)) {
-                    solver.memory.count_cache[task - binaries * 2].scope_activity = epoch | @intFromBool(active);
+                if (solver.selection.generation != disabled_generation) {
+                    const cache = &solver.memory.count_cache[task - binaries * 2];
+                    cache.unassigned_epoch = solver.selection.generation;
+                    cache.unassigned = solver.selection.unassigned;
                 }
-                if (active) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
+                if (solver.selection.unassigned >= 2) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
                 solver.selection.incidence += 1;
                 solver.phase = .select_degree;
             }

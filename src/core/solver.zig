@@ -265,8 +265,8 @@ pub const Solver = struct {
         const previous = self.memory.cardinalities[variable];
         const cardinality = previous - @popCount(old & ~bits);
         self.setCardinality(variable, cardinality, word_index, bits);
-        self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and cardinality == 1 and
-            previous != 1;
+        self.selection.became_singleton = cardinality == 1 and previous != 1;
+        self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and self.selection.became_singleton;
         if (cardinality == 0) {
             self.contradiction();
             return false;
@@ -288,7 +288,7 @@ pub const Solver = struct {
             self.propagation.generation += 1;
         }
         // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
-        if (self.memory.degrees.len != 0) {
+        if (self.memory.degrees.len != 0 or self.memory.count_cache.len != 0) {
             self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
         }
         if (self.options.mode == .greedy) {
@@ -463,12 +463,6 @@ pub const Solver = struct {
                     self.all_assigned = true;
                     self.best_card = std.math.maxInt(u32);
                     self.tie_count = 0;
-                    if (@import("config").count and self.memory.count_cache.len != 0 and
-                        self.options.variable_order == .dom_wdeg)
-                    {
-                        // Saturation disables caching rather than letting a scope stamp alias.
-                        self.selection.scope_epoch +|= 2;
-                    }
                     self.phase = if (self.memory.wdeg_blocks.len != 0) .select_wdeg_block else .select;
                     return;
                 }

@@ -5,8 +5,9 @@ pub const Cache = struct {
     generation: u64 = 0,
     min: u32 = 0,
     max: u32 = 0,
-    // Selection uses a separate even epoch with the active flag in its low bit.
-    scope_activity: u64 = 0,
+    // Count propagation and weighted-degree selection may initialize independently.
+    unassigned_epoch: u32 = 0,
+    unassigned: u32 = 0,
 };
 
 pub const ScopeWord = struct {
@@ -16,9 +17,13 @@ pub const ScopeWord = struct {
 
 /// Return whether this incidence can change a quota. Pure domains stay pure until undo.
 pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
-    if (solver.resume_phase == .count_apply and solver.active == task) return false;
     const index = task - solver.model.binaries.items.len * 2;
-    const cached = solver.memory.count_cache[index];
+    const entry = &solver.memory.count_cache[index];
+    if (solver.selection.became_singleton and entry.unassigned_epoch == solver.selection.generation) {
+        entry.unassigned -= 1;
+    }
+    if (solver.resume_phase == .count_apply and solver.active == task) return false;
+    const cached = entry.*;
     if (cached.generation != solver.propagation.generation) return true;
     if (cached.min == cached.max) return false;
     const count = solver.model.counts.items[index];
@@ -46,6 +51,7 @@ pub fn begin(solver: anytype, index: usize) void {
     resetCursor(solver);
     solver.count_min = if (reuse) cached.min else 0;
     solver.count_max = if (reuse) cached.max else 0;
+    solver.selection.unassigned = 0;
     solver.phase = if (reuse) .count_dirty else .count_scan;
 }
 
@@ -100,11 +106,16 @@ fn checkBounds(solver: anytype, count: model.Count, unseen: usize) bool {
 
 fn finishScan(solver: anytype, count: model.Count, index: usize) void {
     if (!checkBounds(solver, count, 0)) return;
-    solver.memory.count_cache[index] = .{
-        .generation = solver.propagation.generation,
-        .min = solver.count_min,
-        .max = solver.count_max,
-    };
+    const entry = &solver.memory.count_cache[index];
+    entry.generation = solver.propagation.generation;
+    entry.min = solver.count_min;
+    entry.max = solver.count_max;
+    if (solver.phase == .count_scan and solver.options.variable_order == .dom_wdeg and
+        solver.selection.generation != @import("selection.zig").disabled_generation)
+    {
+        entry.unassigned_epoch = solver.selection.generation;
+        entry.unassigned = solver.selection.unassigned;
+    }
     // At the upper bound, remove optional members; at the lower bound, require them.
     if (solver.count_min != solver.count_max and
         (solver.count_min == count.hi or solver.count_max == count.lo))
@@ -141,6 +152,9 @@ pub inline fn tick(solver: anytype, comptime phase: Phase) void {
                     masks[position / 64].mixed |= model.mask(@intCast(position));
                 },
                 .outside => {},
+            }
+            if (solver.options.variable_order == .dom_wdeg and solver.memory.cardinalities[count.scope[position]] > 1) {
+                solver.selection.unassigned += 1;
             }
             solver.count_index += 1;
             _ = checkBounds(solver, count, count.scope.len - solver.count_index);

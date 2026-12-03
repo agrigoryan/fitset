@@ -291,6 +291,32 @@ test "cached and linear variable scans choose the same search branches across un
     }
 }
 
+test "weighted count activity changes even when quota membership remains pure" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(3, null);
+    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1 });
+    try builder.addCount(0, &.{ 0, 1, 2 }, &.{ 0, 1 }, 3, 3);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .variable_order = .dom_wdeg };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    for ([_]u32{ 3, 2, 1 }) |remaining| {
+        try untilDecision(solver);
+        const cache = solver.memory.count_cache[0];
+        try std.testing.expectEqual(solver.selection.generation, cache.unassigned_epoch);
+        try std.testing.expectEqual(remaining, cache.unassigned);
+        try std.testing.expectEqual(@as(u32, 3), cache.min);
+        try std.testing.expectEqual(@as(u32, 3), cache.max);
+        _ = solver.step(1);
+    }
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(.solved, solver.state);
+}
+
 test "failed hints remain advisory and failures update persistent history" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
