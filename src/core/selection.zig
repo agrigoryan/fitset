@@ -16,9 +16,29 @@ pub const Degree = struct {
 const disabled_generation = std.math.maxInt(u32);
 
 pub const MrvBlock = struct {
-    // Zero marks a dirty block; a valid block never contains an empty domain.
-    cardinality: u32 = 0,
+    // Universe sizes never reach maxInt(u32), so it marks an unknown winner.
+    pub const dirty = std.math.maxInt(u32);
+
+    cardinality: u32 = 1,
     variable: u32 = 0,
+
+    pub fn consider(self: *MrvBlock, variable: u32, cardinality: u32) void {
+        if (cardinality != 1 and (self.cardinality == 1 or cardinality < self.cardinality or
+            (cardinality == self.cardinality and variable < self.variable)))
+        {
+            self.* = .{ .cardinality = cardinality, .variable = variable };
+        }
+    }
+
+    pub fn update(self: *MrvBlock, variable: u32, previous: u32, cardinality: u32) void {
+        if (self.cardinality == dirty) return;
+        if (self.cardinality != 1 and variable == self.variable) {
+            // A worsening winner may no longer be best; let selection rescan this block.
+            self.cardinality = if (cardinality == 1 or cardinality > previous) dirty else cardinality;
+        } else {
+            self.consider(variable, cardinality);
+        }
+    }
 };
 
 pub const State = struct {
@@ -156,7 +176,9 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     return;
                 }
                 const cached = solver.memory.mrv_blocks[solver.cursor];
-                if (cached.cardinality != 0) {
+                if (cached.cardinality == 0) {
+                    solver.contradiction();
+                } else if (cached.cardinality != MrvBlock.dirty) {
                     if (cached.cardinality > 1) {
                         solver.all_assigned = false;
                         scoreMrv(solver, cached.cardinality, cached.variable);
@@ -167,7 +189,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     const count = @min(64, solver.model.variables.items.len - first);
                     const mask = @as(u64, std.math.maxInt(u64)) >> @as(u6, @intCast(64 - count));
                     solver.selection.block_remaining = solver.memory.candidates[solver.cursor] & mask;
-                    solver.selection.block = .{ .cardinality = 1 };
+                    solver.selection.block = .{};
                     solver.phase = .select_mrv_block;
                 }
                 return;

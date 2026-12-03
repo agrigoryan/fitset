@@ -122,7 +122,7 @@ test "deterministic MRV reuses unmodified blocks and rechecks dirty blocks" {
     _ = solver.step(1);
     while (solver.state == .running and solver.phase != .select) _ = solver.step(1);
     try std.testing.expectEqual(.select, solver.phase);
-    try std.testing.expectEqual(@as(u32, 0), solver.memory.mrv_blocks[0].cardinality);
+    try std.testing.expectEqual(@import("selection.zig").MrvBlock.dirty, solver.memory.mrv_blocks[0].cardinality);
     try std.testing.expectEqual(@as(u32, 2), solver.memory.mrv_blocks[1].cardinality);
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 64), solver.best_variable);

@@ -202,7 +202,7 @@ pub const Solver = struct {
         const previous = self.memory.cardinalities[variable];
         self.memory.cardinalities[variable] = cardinality;
         if (self.memory.mrv_blocks.len != 0 and previous != cardinality) {
-            self.memory.mrv_blocks[variable / 64].cardinality = 0;
+            self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
         }
         if ((previous == 1) != (cardinality == 1)) {
             self.memory.candidates[variable / 64] ^= model.mask(variable);
@@ -336,6 +336,9 @@ pub const Solver = struct {
                     }
                     if (self.cursor == variable.offset + variable.words) {
                         if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
+                        if (self.memory.mrv_blocks.len != 0) {
+                            self.memory.mrv_blocks[self.variable / 64].consider(self.variable, cardinality);
+                        }
                         if (cardinality == 1) {
                             self.memory.candidates[self.variable / 64] ^= model.mask(self.variable);
                         }
