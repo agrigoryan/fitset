@@ -20,6 +20,7 @@ pub const State = enum(u32) {
 pub const Phase = enum {
     init_domains,
     clear_queue,
+    seed_weights,
     seed_empty_queue,
     seed_queue,
     next_task,
@@ -399,6 +400,16 @@ pub const Solver = struct {
                     const next_head = self.qhead + 1;
                     self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
                     self.qlen -= 1;
+                }
+            },
+            .seed_weights => {
+                if (self.cursor < self.memory.constraint_weights.len) {
+                    self.memory.constraint_weights[self.cursor] = 1;
+                    self.cursor += 1;
+                } else {
+                    self.selection.weights_ready = true;
+                    self.cursor = 0;
+                    self.phase = .seed_empty_queue;
                 }
             },
             .seed_empty_queue => {

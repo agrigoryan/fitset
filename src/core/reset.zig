@@ -60,10 +60,14 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.cursor = 0;
                 solver.qhead = 0;
                 solver.qlen = 0;
-                const weights_ready = solver.memory.constraint_weights.len == 0 or solver.selection.weights_ready;
                 // Empty count scopes do not participate in any variable's incidence.
-                const needs_tasks = !solver.root_all_supported or !weights_ready or solver.model.counts.items.len != 0;
-                solver.phase = if (needs_tasks) .seed_queue else .seed_empty_queue;
+                if (!solver.root_all_supported or solver.model.counts.items.len != 0) {
+                    solver.phase = .seed_queue;
+                } else if (solver.memory.constraint_weights.len != 0 and !solver.selection.weights_ready) {
+                    solver.phase = .seed_weights;
+                } else {
+                    solver.phase = .seed_empty_queue;
+                }
                 solver.domains_ready = true;
                 return;
             }

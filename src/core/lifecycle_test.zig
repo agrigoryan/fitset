@@ -205,7 +205,9 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                     }
                 }
             }
-            if (solver.domains_ready and solver.phase != .seed_queue and solver.phase != .seed_empty_queue) {
+            if (solver.domains_ready and solver.phase != .seed_queue and
+                solver.phase != .seed_empty_queue and solver.phase != .seed_weights)
+            {
                 var queued: usize = 0;
                 for (0..compiled.tasks()) |task| {
                     const flag = @import("model.zig").has(solver.memory.queued, @intCast(task));
