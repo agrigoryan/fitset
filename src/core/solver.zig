@@ -287,7 +287,7 @@ pub const Solver = struct {
         self.phase = .clear_queue;
     }
 
-    fn tick(self: *Solver) void {
+    inline fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
             inline .arc_singleton_find,
