@@ -191,6 +191,12 @@ pub const Solver = struct {
 
     /// Internal propagator hook: schedule incidence entries one per subsequent tick.
     pub fn schedule(self: *Solver, variable: u32, resume_phase: Phase) void {
+        const safe_above = self.model.variables.items[variable].safe_above;
+        if (!self.selection.invalidate_neighbors and self.memory.cardinalities[variable] > safe_above) {
+            // No affected arc can prune and there are no count tasks to visit.
+            self.phase = resume_phase;
+            return;
+        }
         self.resume_phase = resume_phase;
         self.cursor = self.model.offsets[variable];
         self.schedule_end = self.model.offsets[variable + 1];

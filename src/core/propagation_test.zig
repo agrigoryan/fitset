@@ -139,6 +139,8 @@ test "directional support bounds skip dense arcs only above the exclusion bound"
     defer compiled.deinit();
     try std.testing.expectEqual(@as(u32, 2), compiled.relations.items[relation].forward_excluded);
     try std.testing.expectEqual(@as(u32, 1), compiled.relations.items[relation].reverse_excluded);
+    try std.testing.expectEqual(@as(u32, 1), compiled.variables.items[0].safe_above);
+    try std.testing.expectEqual(@as(u32, 2), compiled.variables.items[1].safe_above);
     for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
         if (!@import("config").advanced_propagation and policy != .ac3) continue;
         const options = Options{

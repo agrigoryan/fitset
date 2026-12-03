@@ -16,6 +16,9 @@ pub const Universe = struct {
 /// A variable's domain occupies [offset, offset + words) in Model.domains.
 pub const Variable = struct {
     universe: u32,
+    // Above this cardinality every incident binary arc has guaranteed support.
+    // A count incident uses maxInt(u32), since it cannot be skipped by this proof.
+    safe_above: u32 = 0,
     offset: usize,
     words: usize,
 };
@@ -409,7 +412,13 @@ pub const Model = struct {
         const cursor = try self.allocator.dupe(usize, self.offsets);
         defer self.allocator.free(cursor);
 
+        for (self.variables.items) |*variable| variable.safe_above = 0;
         for (self.binaries.items, 0..) |binary, index| {
+            const relation = self.relations.items[binary.relation];
+            const x = &self.variables.items[binary.x];
+            const y = &self.variables.items[binary.y];
+            x.safe_above = @max(x.safe_above, relation.reverse_excluded);
+            y.safe_above = @max(y.safe_above, relation.forward_excluded);
             // X <- Y loses support when Y shrinks; the reverse arc depends on X.
             // A self constraint still needs both directions at its single endpoint.
             self.incidence[cursor[binary.y]] = @intCast(index * 2);
@@ -419,6 +428,7 @@ pub const Model = struct {
         }
         for (self.counts.items, 0..) |count, index| {
             for (count.scope) |variable| {
+                self.variables.items[variable].safe_above = std.math.maxInt(u32);
                 self.incidence[cursor[variable]] = @intCast(self.binaries.items.len * 2 + index);
                 cursor[variable] += 1;
             }
