@@ -137,10 +137,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .arc_singleton_prune => {
             const source = solver.model.variables.items[solver.x];
-            if (solver.word == source.words) {
-                solver.phase = .next_task;
-                return;
-            }
             // With exactly one target value, its inverse row is the support mask.
             const binary = solver.model.binaries.items[solver.active / 2];
             const relation = solver.model.relations.items[binary.relation];
@@ -149,8 +145,14 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const old = solver.memory.domains[word_index];
             const bits = old & rows[@as(usize, solver.value) * source.words + solver.word];
             solver.word += 1;
-            if (bits != old and solver.change(solver.x, word_index, bits)) {
-                solver.schedule(solver.x, .arc_singleton_prune);
+            const next: @import("solver.zig").Phase = if (solver.word == source.words)
+                .next_task
+            else
+                .arc_singleton_prune;
+            if (bits == old) {
+                solver.phase = next;
+            } else if (solver.change(solver.x, word_index, bits)) {
+                solver.schedule(solver.x, next);
             }
         },
         .arc_value => {
