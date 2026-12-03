@@ -110,7 +110,7 @@ test "backtrack invalidates a settled quota before revisiting its restored scope
         _ = solver.step(1);
         if (solver.domains_ready and solver.propagation.generation == 1 and
             solver.phase != .seed_queue and solver.memory.count_cache[0].generation == 1 and
-            solver.memory.count_cache[0].mixed == 0)
+            solver.memory.count_cache[0].min == solver.memory.count_cache[0].max)
         {
             before_undo = true;
         }
@@ -118,13 +118,12 @@ test "backtrack invalidates a settled quota before revisiting its restored scope
     try std.testing.expect(before_undo);
     try std.testing.expect(solver.propagation.generation > 1);
     try std.testing.expectEqual(solver.propagation.generation, solver.memory.count_cache[0].generation);
-    try std.testing.expectEqual(@as(u32, 0), solver.memory.count_cache[0].mixed);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.count_cache[0].min);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.count_cache[0].max);
     try std.testing.expectEqual(State.solved, solver.state);
     try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
     try solver.reset(&.{}, 42);
-    solver.count_mutations = std.math.maxInt(u32) - 1;
     while (solver.state == .running) _ = solver.step(7);
-    try std.testing.expectEqual(std.math.maxInt(u32), solver.count_mutations);
     try std.testing.expectEqual(State.solved, solver.state);
     try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
 }

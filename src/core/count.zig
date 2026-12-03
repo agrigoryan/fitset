@@ -1,154 +1,191 @@
-const std = @import("std");
 const model = @import("model.zig");
-
-pub const saturated_stamp = std.math.maxInt(u32);
-
-pub const Candidate = struct {
-    variable: u32,
-    stamp: u32,
-};
+const Phase = @import("solver.zig").Phase;
 
 pub const Cache = struct {
     generation: u64 = 0,
     min: u32 = 0,
     max: u32 = 0,
-    mixed: u32 = 0,
 };
+
+pub const ScopeWord = struct {
+    mixed: u64 = 0,
+    dirty: u64 = 0,
+};
+
+/// Return whether this incidence can change a quota. Pure domains stay pure until undo.
+pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
+    if (solver.resume_phase == .count_apply and solver.active == task) return false;
+    const index = task - solver.model.binaries.items.len * 2;
+    const cached = solver.memory.count_cache[index];
+    if (cached.generation != solver.propagation.generation) return true;
+    if (cached.min == cached.max) return false;
+    const count = solver.model.counts.items[index];
+    const slot = &solver.memory.count_masks[count.cache_offset + position / 64];
+    const bit = model.mask(position);
+    if (slot.mixed & bit == 0) return false;
+    slot.dirty |= bit;
+    return true;
+}
+
+fn resetCursor(solver: anytype) void {
+    solver.count_index = 0;
+    solver.count_mask_word = 0;
+    solver.count_mask = 0;
+    solver.count_position_ready = false;
+    solver.word = 0;
+    solver.count_inside = false;
+    solver.count_outside = false;
+}
 
 pub fn begin(solver: anytype, index: usize) void {
     const cached = solver.memory.count_cache[index];
     const reuse = cached.generation == solver.propagation.generation;
-    if (reuse and cached.mixed == 0) return;
-    solver.count_index = 0;
-    solver.count_input_len = if (reuse) cached.mixed else solver.model.counts.items[index].scope.len;
-    solver.count_candidates_len = 0;
-    solver.count_reuses_bounds = reuse;
+    if (reuse and cached.min == cached.max) return;
+    resetCursor(solver);
     solver.count_min = if (reuse) cached.min else 0;
     solver.count_max = if (reuse) cached.max else 0;
+    solver.phase = if (reuse) .count_dirty else .count_scan;
+}
+
+const Membership = enum { inside, outside, mixed };
+
+fn classify(solver: anytype, count: model.Count, variable_id: u32) ?Membership {
+    if (solver.memory.cardinalities[variable_id] == 0) {
+        solver.contradiction();
+        return null;
+    }
+    const variable = solver.model.variables.items[variable_id];
+    const bits = solver.memory.domains[variable.offset + solver.word];
+    const members = count.members[solver.word];
+    solver.count_inside = solver.count_inside or bits & members != 0;
+    solver.count_outside = solver.count_outside or bits & ~members != 0;
+    solver.word += 1;
+    if (solver.word != variable.words and !(solver.count_inside and solver.count_outside)) return null;
+    const class: Membership = if (!solver.count_inside) .outside else if (solver.count_outside) .mixed else .inside;
     solver.word = 0;
     solver.count_inside = false;
     solver.count_outside = false;
-    solver.phase = .count_scan;
+    return class;
 }
 
-/// Advances one count-propagation primitive. Minimum counts definite members;
-/// maximum counts possible members, including those already definite.
-pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+fn nextPosition(solver: anytype, masks: []ScopeWord, comptime dirty: bool) enum { ready, loaded, done } {
+    if (solver.count_position_ready) return .ready;
+    if (solver.count_mask != 0) {
+        solver.count_index = (solver.count_mask_word - 1) * 64 + @ctz(solver.count_mask);
+        solver.count_mask &= solver.count_mask - 1;
+        solver.count_position_ready = true;
+        return .ready;
+    }
+    if (solver.count_mask_word == masks.len) return .done;
+    const masks_word = &masks[solver.count_mask_word];
+    if (dirty) {
+        solver.count_mask = masks_word.dirty;
+        masks_word.dirty = 0;
+    } else {
+        solver.count_mask = masks_word.mixed;
+    }
+    solver.count_mask_word += 1;
+    return .loaded;
+}
+
+fn checkBounds(solver: anytype, count: model.Count, unseen: usize) bool {
+    if (solver.count_min > count.hi or @as(usize, solver.count_max) + unseen < count.lo) {
+        solver.contradiction();
+        return false;
+    }
+    return true;
+}
+
+fn finishScan(solver: anytype, count: model.Count, index: usize) void {
+    if (!checkBounds(solver, count, 0)) return;
+    solver.memory.count_cache[index] = .{
+        .generation = solver.propagation.generation,
+        .min = solver.count_min,
+        .max = solver.count_max,
+    };
+    // At the upper bound, remove optional members; at the lower bound, require them.
+    if (solver.count_min != solver.count_max and
+        (solver.count_min == count.hi or solver.count_max == count.lo))
+    {
+        solver.count_mode = if (solver.count_min == count.hi) 1 else 2;
+        resetCursor(solver);
+        solver.phase = .count_apply;
+    } else {
+        solver.phase = .next_task;
+    }
+}
+
+/// Advances a quota scope scan or pruning operation by at most one domain word.
+pub inline fn tick(solver: anytype, comptime phase: Phase) void {
     const index = solver.active - solver.model.binaries.items.len * 2;
     const count = solver.model.counts.items[index];
-    const candidates = solver.memory.count_candidates[count.cache_offset..][0..count.scope.len];
+    const masks = solver.memory.count_masks[count.cache_offset..][0..count.cache_words];
     switch (phase) {
         .count_scan => {
-            if (solver.count_index == solver.count_input_len) {
-                if (solver.count_min > count.hi or solver.count_max < count.lo) {
-                    solver.contradiction();
-                    return;
-                }
-                solver.memory.count_cache[index] = .{
-                    .generation = solver.propagation.generation,
-                    .min = solver.count_min,
-                    .max = solver.count_max,
-                    .mixed = @intCast(solver.count_candidates_len),
-                };
-                if (solver.count_candidates_len == 0) {
-                    solver.phase = .next_task;
-                    return;
-                }
-                // At the upper bound, remove optional members; at the lower bound, require them.
-                solver.count_mode = if (solver.count_min == count.hi)
-                    1
-                else if (solver.count_max == count.lo)
-                    2
-                else
-                    0;
-                if (solver.count_mode == 0) {
-                    solver.phase = .next_task;
-                    return;
-                }
-                solver.count_index = 0;
-                solver.word = 0;
-                solver.phase = .count_apply;
+            const position = solver.count_index;
+            if (position == count.scope.len) {
+                finishScan(solver, count, index);
                 return;
             }
-
-            const variable_id = if (solver.count_reuses_bounds)
-                candidates[solver.count_index].variable
-            else
-                count.scope[solver.count_index];
-            const stamp = solver.memory.count_domain_stamps[variable_id];
-            if (solver.count_reuses_bounds and stamp != saturated_stamp and
-                candidates[solver.count_index].stamp == stamp)
-            {
-                candidates[solver.count_candidates_len] = .{ .variable = variable_id, .stamp = stamp };
-                solver.count_candidates_len += 1;
-                solver.count_index += 1;
-                return;
-            }
-            const variable = solver.model.variables.items[variable_id];
-            if (solver.memory.cardinalities[variable_id] == 0) {
-                solver.contradiction();
-                return;
-            }
-            const bits = solver.memory.domains[variable.offset + solver.word];
-            const members = count.members[solver.word];
-            solver.count_inside = solver.count_inside or bits & members != 0;
-            solver.count_outside = solver.count_outside or bits & ~members != 0;
-            solver.word += 1;
-            if (solver.word == variable.words or (solver.count_inside and solver.count_outside)) {
-                // Pure domains cannot become mixed without undo. A cached scan compacts
-                // just its old mixed entries in ascending scope order, never ahead of the read.
-                if (solver.count_reuses_bounds) {
-                    if (!solver.count_inside) solver.count_max -= 1;
-                } else if (solver.count_inside) {
+            if (position % 64 == 0 and solver.word == 0) masks[position / 64] = .{};
+            const class = classify(solver, count, count.scope[position]) orelse return;
+            switch (class) {
+                .inside => {
+                    solver.count_min += 1;
                     solver.count_max += 1;
-                }
-                if (solver.count_inside) {
-                    if (solver.count_outside) {
-                        candidates[solver.count_candidates_len] = .{ .variable = variable_id, .stamp = stamp };
-                        solver.count_candidates_len += 1;
-                    } else {
-                        solver.count_min += 1;
+                },
+                .mixed => {
+                    solver.count_max += 1;
+                    masks[position / 64].mixed |= model.mask(@intCast(position));
+                },
+                .outside => {},
+            }
+            solver.count_index += 1;
+            _ = checkBounds(solver, count, count.scope.len - solver.count_index);
+        },
+        .count_dirty => {
+            switch (nextPosition(solver, masks, true)) {
+                .done => finishScan(solver, count, index),
+                .loaded => {},
+                .ready => {
+                    const position = solver.count_index;
+                    const class = classify(solver, count, count.scope[position]) orelse return;
+                    solver.count_position_ready = false;
+                    switch (class) {
+                        .inside => solver.count_min += 1,
+                        .outside => solver.count_max -= 1,
+                        .mixed => return,
                     }
-                }
-                solver.count_index += 1;
-                solver.word = 0;
-                solver.count_inside = false;
-                solver.count_outside = false;
-                const unseen = if (solver.count_reuses_bounds) 0 else solver.count_input_len - solver.count_index;
-                if (solver.count_min > count.hi or @as(usize, solver.count_max) + unseen < count.lo) {
-                    solver.contradiction();
-                }
+                    masks[position / 64].mixed &= ~model.mask(@intCast(position));
+                    _ = checkBounds(solver, count, 0);
+                },
             }
         },
         .count_apply => {
-            if (solver.count_index == solver.count_candidates_len) {
-                const exact = if (solver.count_mode == 1) solver.count_min else solver.count_max;
-                solver.memory.count_cache[index] = .{
-                    .generation = solver.propagation.generation,
-                    .min = exact,
-                    .max = exact,
-                };
-                solver.phase = .next_task;
-                return;
-            }
-            // No other task modifies the scope during this scan; only mixed domains need pruning.
-            const variable_id = candidates[solver.count_index].variable;
-            const variable = solver.model.variables.items[variable_id];
-            if (solver.word == variable.words) {
-                solver.count_index += 1;
-                solver.word = 0;
-                return;
-            }
-            const word_index = variable.offset + solver.word;
-            const members = count.members[solver.word];
-            solver.word += 1;
-            const bits = solver.memory.domains[word_index] &
-                (if (solver.count_mode == 1) ~members else members);
-            // Unchanged words must not reschedule this constraint indefinitely.
-            if (bits != solver.memory.domains[word_index] and
-                solver.change(variable_id, word_index, bits))
-            {
-                solver.schedule(variable_id, .count_apply);
+            switch (nextPosition(solver, masks, false)) {
+                .done => {
+                    const exact = if (solver.count_mode == 1) solver.count_min else solver.count_max;
+                    solver.memory.count_cache[index].min = exact;
+                    solver.memory.count_cache[index].max = exact;
+                    solver.phase = .next_task;
+                },
+                .loaded => {},
+                .ready => {
+                    const variable_id = count.scope[solver.count_index];
+                    const variable = solver.model.variables.items[variable_id];
+                    const word_index = variable.offset + solver.word;
+                    const members = count.members[solver.word];
+                    const old = solver.memory.domains[word_index];
+                    const bits = old & (if (solver.count_mode == 1) ~members else members);
+                    solver.word += 1;
+                    if (solver.word == variable.words) {
+                        solver.word = 0;
+                        solver.count_position_ready = false;
+                    }
+                    if (bits != old and solver.change(variable_id, word_index, bits)) {
+                        solver.schedule(variable_id, .count_apply);
+                    }
+                },
             }
         },
         else => unreachable,

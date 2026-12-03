@@ -47,6 +47,7 @@ pub const Phase = enum {
     restrict_scan,
     restrict_apply,
     count_scan,
+    count_dirty,
     count_apply,
     validate_count,
     select_degree,
@@ -75,10 +76,9 @@ pub const Solver = struct {
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
-    count_mutations: u32 = 0,
-    count_input_len: usize = 0,
-    count_candidates_len: usize = 0,
-    count_reuses_bounds: bool = false,
+    count_mask_word: usize = 0,
+    count_mask: u64 = 0,
+    count_position_ready: bool = false,
     count_min: u32 = 0,
     count_max: u32 = 0,
     count_inside: bool = false,
@@ -219,11 +219,6 @@ pub const Solver = struct {
         const previous = self.memory.cardinalities[variable];
         self.memory.cardinalities[variable] = cardinality;
         if (previous != cardinality) {
-            if (self.memory.count_domain_stamps.len != 0) {
-                // Saturated variables keep reclassifying until the solver is reset.
-                self.count_mutations +|= 1;
-                self.memory.count_domain_stamps[variable] = self.count_mutations;
-            }
             if (self.memory.mrv_blocks.len != 0) {
                 self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
             }
@@ -341,7 +336,7 @@ pub const Solver = struct {
             => |phase| {
                 @import("selection.zig").tick(self, phase);
             },
-            inline .count_scan, .count_apply => |phase| {
+            inline .count_scan, .count_dirty, .count_apply => |phase| {
                 if (@import("config").count) {
                     @import("count.zig").tick(self, phase);
                 } else {
@@ -387,7 +382,6 @@ pub const Solver = struct {
                         if (self.memory.wdeg_blocks.len != 0) self.memory.wdeg_blocks[block] = .{};
                     }
                     if (self.cursor == variable.offset + variable.words) {
-                        if (self.memory.count_domain_stamps.len != 0) self.memory.count_domain_stamps[self.variable] = 0;
                         self.root_all_supported = self.root_all_supported and cardinality > variable.safe_above;
                         if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
                         if (self.memory.mrv_blocks.len != 0) {
@@ -489,12 +483,16 @@ pub const Solver = struct {
             },
             .schedule => {
                 if (self.cursor < self.schedule_end) {
-                    const task = compiled.incidence[self.cursor];
+                    const incidence = self.cursor;
+                    const task = compiled.incidence[incidence];
                     if (self.selection.invalidate_neighbors) {
                         @import("selection.zig").invalidateNeighbor(self, task);
                     }
-                    self.enqueue(task);
                     self.cursor += 1;
+                    if (@import("config").count and task >= compiled.binaries.items.len * 2) {
+                        if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
+                    }
+                    self.enqueue(task);
                 } else {
                     self.phase = self.resume_phase;
                 }

@@ -45,6 +45,7 @@ pub const Count = struct {
     scope: []u32,
     members: []u64,
     cache_offset: usize,
+    cache_words: usize,
     universe: u32,
     lo: u32,
     hi: u32,
@@ -82,9 +83,10 @@ pub const Model = struct {
     relations: std.ArrayList(Relation) = .empty,
     binaries: std.ArrayList(Binary) = .empty,
     counts: std.ArrayList(Count) = .empty,
-    count_scope_len: usize = 0,
+    count_scope_words: usize = 0,
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
+    count_positions: []u32 = &.{},
 
     pub fn init(allocator: Allocator) Model {
         return .{ .allocator = allocator };
@@ -109,6 +111,7 @@ pub const Model = struct {
         self.counts.deinit(allocator);
         allocator.free(self.offsets);
         allocator.free(self.incidence);
+        allocator.free(self.count_positions);
         self.* = undefined;
     }
 
@@ -129,6 +132,7 @@ pub const Model = struct {
         }
         try addBytes(&total, self.offsets.len, @sizeOf(usize));
         try addBytes(&total, self.incidence.len, 4);
+        try addBytes(&total, self.count_positions.len, 4);
         for (self.universes.items) |universe| try addBytes(&total, universe.weights.len, 4);
         for (self.relations.items) |relation| {
             try addBytes(&total, relation.forward.len, 8);
@@ -323,16 +327,18 @@ pub const Model = struct {
         errdefer self.allocator.free(bits);
         @memset(bits, 0);
         for (members) |value| bits[value / 64] |= mask(value);
-        const total_scope = std.math.add(usize, self.count_scope_len, scope.len) catch return error.Overflow;
+        const scope_words = std.math.divCeil(usize, scope.len, 64) catch return error.Overflow;
+        const total_words = std.math.add(usize, self.count_scope_words, scope_words) catch return error.Overflow;
         try self.counts.append(self.allocator, .{
             .scope = variables,
             .members = bits,
-            .cache_offset = self.count_scope_len,
+            .cache_offset = self.count_scope_words,
+            .cache_words = scope_words,
             .universe = universe,
             .lo = lo,
             .hi = hi,
         });
-        self.count_scope_len = total_scope;
+        self.count_scope_words = total_words;
     }
 
     /// Returns an independently owned snapshot; release it with deinit.
@@ -373,12 +379,13 @@ pub const Model = struct {
                 .scope = scope,
                 .members = members,
                 .cache_offset = count.cache_offset,
+                .cache_words = count.cache_words,
                 .universe = count.universe,
                 .lo = count.lo,
                 .hi = count.hi,
             });
         }
-        compiled.count_scope_len = self.count_scope_len;
+        compiled.count_scope_words = self.count_scope_words;
 
         // Normalize self constraints to the diagonal before ordinary arc revision.
         for (compiled.binaries.items) |binary| {
@@ -416,6 +423,9 @@ pub const Model = struct {
             ) catch return error.Overflow;
         }
         self.incidence = try self.allocator.alloc(u32, self.offsets[self.offsets.len - 1]);
+        if (self.count_scope_words != 0) {
+            self.count_positions = try self.allocator.alloc(u32, self.incidence.len);
+        }
         const cursor = try self.allocator.dupe(usize, self.offsets);
         defer self.allocator.free(cursor);
 
@@ -434,9 +444,10 @@ pub const Model = struct {
             cursor[binary.x] += 1;
         }
         for (self.counts.items, 0..) |count, index| {
-            for (count.scope) |variable| {
+            for (count.scope, 0..) |variable, position| {
                 self.variables.items[variable].safe_above = std.math.maxInt(u32);
                 self.incidence[cursor[variable]] = @intCast(self.binaries.items.len * 2 + index);
+                self.count_positions[cursor[variable]] = @intCast(position);
                 cursor[variable] += 1;
             }
         }
