@@ -47,7 +47,6 @@ pub const Phase = enum {
     restrict_scan,
     restrict_apply,
     count_scan,
-    count_prune_scan,
     count_apply,
     validate_count,
     select_degree,
@@ -76,6 +75,7 @@ pub const Solver = struct {
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
+    count_candidates_len: usize = 0,
     count_min: u32 = 0,
     count_max: u32 = 0,
     count_inside: bool = false,
@@ -331,7 +331,7 @@ pub const Solver = struct {
             => |phase| {
                 @import("selection.zig").tick(self, phase);
             },
-            inline .count_scan, .count_prune_scan, .count_apply => |phase| {
+            inline .count_scan, .count_apply => |phase| {
                 if (@import("config").count) {
                     @import("count.zig").tick(self, phase);
                 } else {
@@ -465,6 +465,7 @@ pub const Solver = struct {
                 self.memory.queued[self.active / 64] &= ~model.mask(self.active);
                 if (self.active >= compiled.binaries.items.len * 2) {
                     self.count_index = 0;
+                    self.count_candidates_len = 0;
                     self.count_min = 0;
                     self.count_max = 0;
                     self.word = 0;

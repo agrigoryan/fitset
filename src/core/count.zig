@@ -29,9 +29,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
                 solver.count_index = 0;
                 solver.word = 0;
-                solver.count_inside = false;
-                solver.count_outside = false;
-                solver.phase = .count_prune_scan;
+                solver.phase = .count_apply;
                 return;
             }
 
@@ -47,8 +45,15 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             solver.count_outside = solver.count_outside or bits & ~members != 0;
             solver.word += 1;
             if (solver.word == variable.words or (solver.count_inside and solver.count_outside)) {
-                if (solver.count_inside) solver.count_max += 1;
-                if (solver.count_inside and !solver.count_outside) solver.count_min += 1;
+                if (solver.count_inside) {
+                    solver.count_max += 1;
+                    if (solver.count_outside) {
+                        solver.memory.count_candidates[solver.count_candidates_len] = variable_id;
+                        solver.count_candidates_len += 1;
+                    } else {
+                        solver.count_min += 1;
+                    }
+                }
                 solver.count_index += 1;
                 solver.word = 0;
                 solver.count_inside = false;
@@ -59,37 +64,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
             }
         },
-        .count_prune_scan => {
-            if (solver.count_index == count.scope.len) {
+        .count_apply => {
+            if (solver.count_index == solver.count_candidates_len) {
                 solver.phase = .next_task;
                 return;
             }
-            const variable = solver.model.variables.items[count.scope[solver.count_index]];
-            const bits = solver.memory.domains[variable.offset + solver.word];
-            const members = count.members[solver.word];
-            solver.count_inside = solver.count_inside or bits & members != 0;
-            solver.count_outside = solver.count_outside or bits & ~members != 0;
-            solver.word += 1;
-            // Only mixed domains can be pruned at either bound.
-            if (solver.count_inside and solver.count_outside) {
-                solver.word = 0;
-                solver.phase = .count_apply;
-            } else if (solver.word == variable.words) {
-                solver.count_index += 1;
-                solver.word = 0;
-                solver.count_inside = false;
-                solver.count_outside = false;
-            }
-        },
-        .count_apply => {
-            const variable_id = count.scope[solver.count_index];
+            // No other task modifies the scope during this scan; only mixed domains need pruning.
+            const variable_id = solver.memory.count_candidates[solver.count_index];
             const variable = solver.model.variables.items[variable_id];
             if (solver.word == variable.words) {
                 solver.count_index += 1;
                 solver.word = 0;
-                solver.count_inside = false;
-                solver.count_outside = false;
-                solver.phase = .count_prune_scan;
                 return;
             }
             const word_index = variable.offset + solver.word;

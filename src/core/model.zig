@@ -81,6 +81,7 @@ pub const Model = struct {
     relations: std.ArrayList(Relation) = .empty,
     binaries: std.ArrayList(Binary) = .empty,
     counts: std.ArrayList(Count) = .empty,
+    max_count_scope: usize = 0,
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
 
@@ -328,6 +329,7 @@ pub const Model = struct {
             .lo = lo,
             .hi = hi,
         });
+        self.max_count_scope = @max(self.max_count_scope, scope.len);
     }
 
     /// Returns an independently owned snapshot; release it with deinit.
@@ -371,6 +373,7 @@ pub const Model = struct {
                 .lo = count.lo,
                 .hi = count.hi,
             });
+            compiled.max_count_scope = @max(compiled.max_count_scope, scope.len);
         }
 
         // Normalize self constraints to the diagonal before ordinary arc revision.
