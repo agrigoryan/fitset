@@ -44,11 +44,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             solver.phase = .select;
         },
         .value_sum => {
-            if (!solver.options.weighted) {
-                solver.weight_sum = solver.memory.cardinalities[solver.best_variable];
-                solver.phase = .random_high;
-                return;
-            }
             const variable = solver.model.variables.items[solver.best_variable];
             const universe = solver.model.universes.items[variable.universe];
             if (solver.value < universe.size) {

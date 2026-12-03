@@ -200,8 +200,13 @@ fn finish(solver: anytype) void {
             }
         }
         solver.value = 0;
-        solver.weight_sum = 0;
-        solver.phase = .value_sum;
+        if (solver.options.weighted) {
+            solver.weight_sum = 0;
+            solver.phase = .value_sum;
+        } else {
+            solver.weight_sum = solver.memory.cardinalities[solver.best_variable];
+            solver.phase = .random_high;
+        }
         if (solver.selection.hints_set) {
             const hint = solver.memory.hints[solver.best_variable];
             const variable = solver.model.variables.items[solver.best_variable];
