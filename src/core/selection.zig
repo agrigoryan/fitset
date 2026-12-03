@@ -70,6 +70,7 @@ pub const State = struct {
     degree: u64 = 0,
     incidence: usize = 0,
     scope_index: usize = 0,
+    scope_epoch: u64 = 0,
     unassigned: u32 = 0,
     block: MrvBlock = .{},
     block_remaining: u64 = 0,
@@ -419,9 +420,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.selection.degree += solver.memory.constraint_weights[task / 2];
                 }
             } else {
-                solver.selection.scope_index = 0;
-                solver.selection.unassigned = 0;
-                solver.phase = .select_scope;
+                const index = task - binaries * 2;
+                const cached = solver.memory.count_cache[index].scope_activity;
+                const epoch = solver.selection.scope_epoch;
+                if (epoch != std.math.maxInt(u64) and cached & ~@as(u64, 1) == epoch) {
+                    if (cached & 1 != 0) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
+                    solver.selection.incidence += 1;
+                } else {
+                    solver.selection.scope_index = 0;
+                    solver.selection.unassigned = 0;
+                    solver.phase = .select_scope;
+                }
             }
         },
         .select_scope => {
@@ -433,9 +442,12 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 if (solver.memory.cardinalities[variable] > 1) solver.selection.unassigned += 1;
                 solver.selection.scope_index += 1;
             } else {
-                if (solver.selection.unassigned >= 2) {
-                    solver.selection.degree += solver.memory.constraint_weights[task - binaries];
+                const active = solver.selection.unassigned >= 2;
+                const epoch = solver.selection.scope_epoch;
+                if (epoch != std.math.maxInt(u64)) {
+                    solver.memory.count_cache[task - binaries * 2].scope_activity = epoch | @intFromBool(active);
                 }
+                if (active) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
                 solver.selection.incidence += 1;
                 solver.phase = .select_degree;
             }

@@ -463,6 +463,12 @@ pub const Solver = struct {
                     self.all_assigned = true;
                     self.best_card = std.math.maxInt(u32);
                     self.tie_count = 0;
+                    if (@import("config").count and self.memory.count_cache.len != 0 and
+                        self.options.variable_order == .dom_wdeg)
+                    {
+                        // Saturation disables caching rather than letting a scope stamp alias.
+                        self.selection.scope_epoch +|= 2;
+                    }
                     self.phase = if (self.memory.wdeg_blocks.len != 0) .select_wdeg_block else .select;
                     return;
                 }

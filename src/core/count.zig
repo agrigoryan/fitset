@@ -5,6 +5,8 @@ pub const Cache = struct {
     generation: u64 = 0,
     min: u32 = 0,
     max: u32 = 0,
+    // Selection uses a separate even epoch with the active flag in its low bit.
+    scope_activity: u64 = 0,
 };
 
 pub const ScopeWord = struct {
