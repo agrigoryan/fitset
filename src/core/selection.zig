@@ -172,6 +172,20 @@ fn scoreWeightedDegree(solver: anytype) void {
     }
 }
 
+fn beginDegree(solver: anytype, variable: usize) void {
+    if (solver.memory.degrees.len != 0) {
+        const cached = solver.memory.degrees[variable];
+        if (cached.generation == solver.selection.generation) {
+            solver.selection.degree = cached.value;
+            scoreWeightedDegree(solver);
+            return;
+        }
+    }
+    solver.selection.degree = 0;
+    solver.selection.incidence = solver.model.offsets[variable];
+    solver.phase = .select_degree;
+}
+
 fn compareWeightedDegree(solver: anytype, variable: u32, cardinality: u32, degree: u64) void {
     // Products can exceed u64 even though each degree sum fits in u64.
     const candidate = @as(u128, cardinality) * solver.selection.best_degree;
@@ -238,23 +252,38 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
                 solver.cursor = end;
             } else {
+                const count = end - solver.cursor;
+                const mask = @as(u64, std.math.maxInt(u64)) >> @as(u6, @intCast(64 - count));
+                solver.selection.block_remaining = solver.memory.candidates[index] & mask;
                 solver.selection.wdeg_block = .{ .generation = solver.selection.generation };
                 solver.selection.wdeg_end = end;
-                solver.phase = .select;
+                solver.phase = .select_wdeg_candidate;
             }
         },
-        .select => {
-            if (solver.memory.wdeg_blocks.len != 0 and solver.cursor == solver.selection.wdeg_end) {
+        .select_wdeg_candidate => {
+            const remaining = solver.selection.block_remaining;
+            const index = (solver.selection.wdeg_end - 1) / 64;
+            if (remaining == 0) {
                 const block = solver.selection.wdeg_block;
-                if (block.generation != disabled_generation) {
-                    solver.memory.wdeg_blocks[(solver.cursor - 1) / 64] = block;
-                }
+                if (block.generation != disabled_generation) solver.memory.wdeg_blocks[index] = block;
                 if (block.cardinality > 1) {
                     compareWeightedDegree(solver, block.variable, block.cardinality, block.degree);
                 }
+                solver.cursor = solver.selection.wdeg_end;
                 solver.phase = .select_wdeg_block;
                 return;
             }
+            const variable = index * 64 + @ctz(remaining);
+            solver.selection.block_remaining = remaining & (remaining - 1);
+            solver.cursor = variable + 1;
+            if (solver.memory.cardinalities[variable] == 0) {
+                solver.contradiction();
+                return;
+            }
+            solver.all_assigned = false;
+            beginDegree(solver, variable);
+        },
+        .select => {
             if (solver.memory.mrv_blocks.len != 0) {
                 if (solver.cursor == solver.memory.mrv_blocks.len) {
                     finish(solver);
@@ -303,18 +332,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
             solver.all_assigned = false;
             if (solver.options.variable_order == .dom_wdeg) {
-                const variable = solver.cursor - 1;
-                if (solver.memory.degrees.len != 0) {
-                    const cached = solver.memory.degrees[variable];
-                    if (cached.generation == solver.selection.generation) {
-                        solver.selection.degree = cached.value;
-                        scoreWeightedDegree(solver);
-                        return;
-                    }
-                }
-                solver.selection.degree = 0;
-                solver.selection.incidence = solver.model.offsets[variable];
-                solver.phase = .select_degree;
+                beginDegree(solver, solver.cursor - 1);
             } else {
                 scoreMrv(solver, cardinality, @intCast(solver.cursor - 1));
             }
@@ -352,7 +370,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                         .value = @intCast(solver.selection.degree),
                     };
                 }
-                solver.phase = .select;
+                solver.phase = if (solver.memory.wdeg_blocks.len == 0) .select else .select_wdeg_candidate;
                 scoreWeightedDegree(solver);
                 return;
             }

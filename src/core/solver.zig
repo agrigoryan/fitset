@@ -30,6 +30,7 @@ pub const Phase = enum {
     select,
     select_mrv_block,
     select_wdeg_block,
+    select_wdeg_candidate,
     validate_values,
     validate_binary,
     tie_draw,
@@ -304,6 +305,7 @@ pub const Solver = struct {
             inline .select,
             .select_mrv_block,
             .select_wdeg_block,
+            .select_wdeg_candidate,
             .select_degree,
             .select_scope,
             => |phase| {
