@@ -95,6 +95,35 @@ test "selection skips singleton words without skipping empty domains or ties" {
     try std.testing.expectEqual(@as(u64, 0), solver.decisions);
 }
 
+test "an unchanged decision word does not reschedule incidence" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(130, null);
+    for (0..2) |_| _ = try builder.addVariable(0, &.{ 0, 1 });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{};
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try untilDecision(solver);
+    while (solver.state == .running and
+        (solver.phase != .apply_decision or solver.word != 1)) _ = solver.step(1);
+    try std.testing.expectEqual(.apply_decision, solver.phase);
+    _ = solver.step(1);
+    try std.testing.expectEqual(.apply_decision, solver.phase);
+    try std.testing.expectEqual(@as(usize, 2), solver.word);
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(.solved, solver.state);
+    try std.testing.expectEqual(solver.memory.assignment[0], solver.memory.assignment[1]);
+}
+
 test "failed hints remain advisory and failures update persistent history" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

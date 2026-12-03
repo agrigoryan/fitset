@@ -139,10 +139,10 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 model.mask(frame.value)
             else
                 @as(u64, 0);
-            const bits = solver.memory.domains[word_index] &
-                (if (frame.alternative) ~chosen else chosen);
+            const old = solver.memory.domains[word_index];
+            const bits = old & (if (frame.alternative) ~chosen else chosen);
             solver.word += 1;
-            if (solver.change(frame.variable, word_index, bits)) {
+            if (bits != old and solver.change(frame.variable, word_index, bits)) {
                 solver.schedule(frame.variable, .apply_decision);
             }
         },
