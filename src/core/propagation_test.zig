@@ -155,6 +155,14 @@ test "directional support bounds skip dense arcs only above the exclusion bound"
         try std.testing.expect(solver.propagation.support_checks > 0);
         if (policy == .ac4) try std.testing.expectEqual(@as(u64, 1), solver.propagation.rebuilds);
         try solver.reset(&.{.{ .variable = 1, .values = &.{0} }}, 42);
+        if (policy == .ac3) {
+            while (solver.state == .running and solver.phase != .arc_singleton_prune) {
+                _ = solver.step(1);
+            }
+            try std.testing.expectEqual(.arc_singleton_prune, solver.phase);
+            _ = solver.step(1);
+            try std.testing.expectEqual(@as(u32, 1), solver.memory.cardinalities[0]);
+        }
         try finish(solver, 7);
         try std.testing.expectEqual(.solved, solver.state);
         try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment);

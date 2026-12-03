@@ -22,6 +22,8 @@ pub const Phase = enum {
     clear_queue,
     seed_queue,
     next_task,
+    arc_singleton_find,
+    arc_singleton_prune,
     arc_value,
     arc_support,
     schedule,
@@ -270,7 +272,9 @@ pub const Solver = struct {
     fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
-            inline .arc_value,
+            inline .arc_singleton_find,
+            .arc_singleton_prune,
+            .arc_value,
             .arc_support,
             .init_propagation,
             .init_residues,

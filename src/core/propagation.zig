@@ -80,9 +80,14 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     // A target too large to fit in any row's excluded set supports every value.
     const rows = solver.model.relations.items[relation];
     const excluded = if (solver.active % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
-    if (solver.memory.cardinalities[solver.y] > excluded) return;
+    const cardinality = solver.memory.cardinalities[solver.y];
+    if (cardinality > excluded) return;
     solver.value = 0;
     solver.word = 0;
+    if (solver.options.propagation == .ac3 and cardinality == 1) {
+        solver.phase = .arc_singleton_find;
+        return;
+    }
     if (enabled and solver.options.propagation == .ac4) {
         const arc = solver.memory.propagation.arcs[solver.active];
         solver.phase = if (arc.generation == solver.propagation.generation)
@@ -124,6 +129,35 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.cursor += 1;
             } else {
                 prepared(solver);
+            }
+        },
+        .arc_singleton_find => {
+            const target = solver.model.variables.items[solver.y];
+            const bits = solver.memory.domains[target.offset + solver.word];
+            if (bits == 0) {
+                solver.word += 1;
+            } else {
+                solver.value = @intCast(solver.word * 64 + @ctz(bits));
+                solver.word = 0;
+                solver.phase = .arc_singleton_prune;
+            }
+        },
+        .arc_singleton_prune => {
+            const source = solver.model.variables.items[solver.x];
+            if (solver.word == source.words) {
+                solver.phase = .next_task;
+                return;
+            }
+            // With exactly one target value, its inverse row is the support mask.
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.reverse else relation.forward;
+            const word_index = source.offset + solver.word;
+            const old = solver.memory.domains[word_index];
+            const bits = old & rows[@as(usize, solver.value) * source.words + solver.word];
+            solver.word += 1;
+            if (bits != old and solver.change(solver.x, word_index, bits)) {
+                solver.schedule(solver.x, .arc_singleton_prune);
             }
         },
         .arc_value => {
