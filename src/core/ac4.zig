@@ -18,11 +18,10 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
 
     switch (phase) {
         .ac4_snapshot => {
-            if (solver.word < target.words) {
-                memory.snapshots[arc.snapshot_offset + solver.word] =
-                    solver.memory.domains[target.offset + solver.word];
-                solver.word += 1;
-            } else {
+            memory.snapshots[arc.snapshot_offset + solver.word] =
+                solver.memory.domains[target.offset + solver.word];
+            solver.word += 1;
+            if (solver.word == target.words) {
                 state.rebuilds +%= 1;
                 state.total = 0;
                 solver.value = 0;
@@ -60,11 +59,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
         },
         .ac4_diff => {
-            if (solver.word == target.words) {
-                solver.value = 0;
-                solver.phase = .ac4_prune;
-                return;
-            }
             const old = memory.snapshots[arc.snapshot_offset + solver.word];
             const current = solver.memory.domains[target.offset + solver.word];
             // Any domain expansion must start a new generation before this task runs.
@@ -73,11 +67,21 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             state.removed_word = solver.word;
             memory.snapshots[arc.snapshot_offset + solver.word] = current;
             solver.word += 1;
-            if (state.removed != 0) solver.phase = .ac4_removed;
+            if (state.removed != 0) {
+                solver.phase = .ac4_removed;
+            } else if (solver.word == target.words) {
+                solver.value = 0;
+                solver.phase = .ac4_prune;
+            }
         },
         .ac4_removed => {
             if (state.removed == 0) {
-                solver.phase = .ac4_diff;
+                if (solver.word == target.words) {
+                    solver.value = 0;
+                    solver.phase = .ac4_prune;
+                } else {
+                    solver.phase = .ac4_diff;
+                }
             } else {
                 state.removed_value = state.removed_word * 64 + @ctz(state.removed);
                 state.removed &= state.removed - 1;
