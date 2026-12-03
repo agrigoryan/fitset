@@ -1,5 +1,6 @@
 const std = @import("std");
 const Model = @import("model.zig").Model;
+const Phase = @import("solver.zig").Phase;
 const Solver = @import("solver.zig").Solver;
 const Options = @import("storage.zig").Options;
 const Policy = @import("propagation.zig").Policy;
@@ -100,16 +101,17 @@ test "sparse revision skips empty words without crossing a word per tick" {
         try builder.addBinary(0, 1, 0);
         var compiled = try builder.compile();
         defer compiled.deinit();
-        for ([_]Policy{ .ac3, .cached }) |policy| {
+        for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
             if (!@import("config").advanced_propagation and policy != .ac3) continue;
             const options = Options{ .mode = .propagate, .propagation = policy };
             const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
             defer std.testing.allocator.free(bytes);
             const solver = try Solver.init(bytes, &compiled, options);
+            const phase: Phase = if (policy == .ac4) .ac4_prune else .arc_value;
             var visits: usize = 0;
             while (solver.state == .running) {
                 try std.testing.expect(solver.work < 1000000);
-                if (solver.phase == .arc_value and solver.value < size) {
+                if (solver.phase == phase and solver.value < size) {
                     visits += 1;
                     const next_word = @min((solver.value / 64 + 1) * 64, size);
                     _ = solver.step(1);

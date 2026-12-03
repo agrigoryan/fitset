@@ -51,6 +51,15 @@ pub fn mask(value: u32) u64 {
     return @as(u64, 1) << @as(u6, @truncate(value));
 }
 
+/// Find the next present value in this word, or the next word's start clamped to size.
+pub inline fn nextInWord(bits: u64, value: u32, size: u32) u32 {
+    const offset: u6 = @truncate(value);
+    const word_start = value - offset;
+    const remaining = bits & (@as(u64, std.math.maxInt(u64)) << offset);
+    // Widen before advancing the final word of a u32-sized universe.
+    return @intCast(@min(@as(u64, word_start) + @ctz(remaining), size));
+}
+
 /// The caller must provide a bitset large enough to contain value.
 pub fn has(bits: []const u64, value: u32) bool {
     return bits[value / 64] & mask(value) != 0;

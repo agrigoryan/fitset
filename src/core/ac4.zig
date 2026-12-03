@@ -103,11 +103,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.phase = .next_task;
                 return;
             }
-            const value = solver.value;
-            solver.value += 1;
-            const word_index = source.offset + value / 64;
+            var value = solver.value;
+            const word = value / 64;
+            const word_index = source.offset + word;
             const old = solver.memory.domains[word_index];
-            if (old & model.mask(value) != 0 and memory.supports[arc.offset + value] == 0) {
+            if (old & model.mask(value) == 0) {
+                value = model.nextInWord(old, value, size);
+                solver.value = value;
+                if (value == size or value / 64 != word) return;
+            }
+            solver.value = value + 1;
+            if (memory.supports[arc.offset + value] == 0) {
                 if (solver.change(solver.x, word_index, old & ~model.mask(value))) {
                     solver.schedule(solver.x, .ac4_prune);
                 }
