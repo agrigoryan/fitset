@@ -28,6 +28,7 @@ pub const Phase = enum {
     arc_support,
     schedule,
     select,
+    select_mrv_block,
     validate_values,
     validate_binary,
     tie_draw,
@@ -200,6 +201,9 @@ pub const Solver = struct {
     pub fn setCardinality(self: *Solver, variable: u32, cardinality: u32) void {
         const previous = self.memory.cardinalities[variable];
         self.memory.cardinalities[variable] = cardinality;
+        if (self.memory.mrv_blocks.len != 0 and previous != cardinality) {
+            self.memory.mrv_blocks[variable / 64].cardinality = 0;
+        }
         if ((previous == 1) != (cardinality == 1)) {
             self.memory.candidates[variable / 64] ^= model.mask(variable);
         }
@@ -286,7 +290,7 @@ pub const Solver = struct {
             .ac4_decrement,
             .ac4_prune,
             => |phase| @import("propagation.zig").tick(self, phase),
-            inline .select, .select_degree, .select_scope, .init_weights => |phase| {
+            inline .select, .select_mrv_block, .select_degree, .select_scope, .init_weights => |phase| {
                 @import("selection.zig").tick(self, phase);
             },
             inline .count_scan, .count_prune_scan, .count_apply => |phase| {
@@ -326,7 +330,9 @@ pub const Solver = struct {
                     self.memory.cardinalities[self.variable] = cardinality;
                     self.cursor += 1;
                     if (first and self.variable % 64 == 0) {
-                        self.memory.candidates[self.variable / 64] = std.math.maxInt(u64);
+                        const block = self.variable / 64;
+                        self.memory.candidates[block] = std.math.maxInt(u64);
+                        if (self.memory.mrv_blocks.len != 0) self.memory.mrv_blocks[block] = .{};
                     }
                     if (self.cursor == variable.offset + variable.words) {
                         if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};

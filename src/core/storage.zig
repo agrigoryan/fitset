@@ -53,6 +53,7 @@ pub const Storage = struct {
     cardinalities: []u32,
     // Selection can skip singleton runs without losing empty domains or tie order.
     candidates: []u64,
+    mrv_blocks: []@import("selection.zig").MrvBlock,
     queue: []u32,
     queued: []u8,
     trail: []Trail,
@@ -65,11 +66,19 @@ pub const Storage = struct {
     propagation: @import("propagation.zig").Storage,
 
     pub fn layout(workspace: *Layout, model: *const Model, options: Options) !Storage {
+        const blocks = std.math.divCeil(usize, model.variables.items.len, 64) catch unreachable;
         return .{
             .assignment = try workspace.take(u32, model.variables.items.len),
             .domains = try workspace.take(u64, model.domains.items.len),
             .cardinalities = try workspace.take(u32, model.variables.items.len),
-            .candidates = try workspace.take(u64, std.math.divCeil(usize, model.variables.items.len, 64) catch unreachable),
+            .candidates = try workspace.take(u64, blocks),
+            .mrv_blocks = try workspace.take(
+                @import("selection.zig").MrvBlock,
+                if (options.variable_order == .mrv and !options.random_ties and blocks > 1)
+                    blocks
+                else
+                    0,
+            ),
             .queue = try workspace.take(u32, model.tasks()),
             .queued = try workspace.take(u8, model.tasks()),
             .trail = try workspace.take(Trail, options.trail_capacity),

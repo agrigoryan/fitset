@@ -95,6 +95,44 @@ test "selection skips singleton words without skipping empty domains or ties" {
     try std.testing.expectEqual(@as(u64, 0), solver.decisions);
 }
 
+test "deterministic MRV reuses unmodified blocks and rechecks dirty blocks" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(3, null);
+    for (0..130) |i| {
+        const domain: []const u32 = switch (i) {
+            0, 64, 65 => &.{ 0, 1 },
+            129 => &.{ 0, 1, 2 },
+            else => &.{0},
+        };
+        _ = try builder.addVariable(0, domain);
+    }
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .restriction_capacity = 1 };
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
+    _ = solver.step(1);
+    while (solver.state == .running and solver.phase != .select) _ = solver.step(1);
+    try std.testing.expectEqual(.select, solver.phase);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.mrv_blocks[0].cardinality);
+    try std.testing.expectEqual(@as(u32, 2), solver.memory.mrv_blocks[1].cardinality);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 64), solver.best_variable);
+
+    try solver.reset(&.{.{ .variable = 129, .values = &.{} }}, 42);
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(.unsat, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.decisions);
+}
+
 test "binary degree cache invalidates neighbors of a newly assigned variable" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

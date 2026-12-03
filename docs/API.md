@@ -60,8 +60,9 @@ of their source universe sizes, and W the sum of their target domain word counts
 S u32 residues and A metadata records. AC-4 adds S u32 counters, W u64 snapshots and A metadata
 records. Metadata stores two native-size offsets and a u64 generation; alignment is platform
 dependent. Every solver reserves a u64 bitset word per group of up to 64 variables to track
-non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and, for models without
-count constraints, eight cache bytes per variable. Hints add one u32 per variable. Last-conflict
+non-singleton domains. Deterministic MRV adds eight cache bytes per group if the model spans
+multiple groups. Dom/wdeg adds one u32 per binary/count constraint and, for models without count
+constraints, eight cache bytes per variable. Hints add one u32 per variable. Last-conflict
 uses constant-size state. Solver header and padding are included in the query.
 
 AC-4 counters are rebuilt lazily after backtracking; no counter undo trail is reserved. Cached

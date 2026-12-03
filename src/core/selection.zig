@@ -15,6 +15,12 @@ pub const Degree = struct {
 
 const disabled_generation = std.math.maxInt(u32);
 
+pub const MrvBlock = struct {
+    // Zero marks a dirty block; a valid block never contains an empty domain.
+    cardinality: u32 = 0,
+    variable: u32 = 0,
+};
+
 pub const State = struct {
     weights_ready: bool = false,
     invalidate_neighbors: bool = false,
@@ -26,6 +32,8 @@ pub const State = struct {
     incidence: usize = 0,
     scope_index: usize = 0,
     unassigned: u32 = 0,
+    block: MrvBlock = .{},
+    block_remaining: u64 = 0,
 };
 
 /// Preparation operation: validates before replacing the map. Inputs must not alias workspace.
@@ -66,11 +74,11 @@ fn tie(solver: anytype) void {
     if (solver.options.random_ties) solver.phase = .tie_draw;
 }
 
-fn scoreMrv(solver: anytype, cardinality: u32) void {
+fn scoreMrv(solver: anytype, cardinality: u32, variable: u32) void {
     // best_card starts at maxInt(u32), a valid cardinality in its own right.
     if (cardinality < solver.best_card or solver.tie_count == 0) {
         solver.best_card = cardinality;
-        solver.best_variable = @intCast(solver.cursor - 1);
+        solver.best_variable = variable;
         solver.tie_count = 1;
     } else if (cardinality == solver.best_card) {
         tie(solver);
@@ -142,6 +150,28 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
         },
         .select => {
+            if (solver.memory.mrv_blocks.len != 0) {
+                if (solver.cursor == solver.memory.mrv_blocks.len) {
+                    finish(solver);
+                    return;
+                }
+                const cached = solver.memory.mrv_blocks[solver.cursor];
+                if (cached.cardinality != 0) {
+                    if (cached.cardinality > 1) {
+                        solver.all_assigned = false;
+                        scoreMrv(solver, cached.cardinality, cached.variable);
+                    }
+                    solver.cursor += 1;
+                } else {
+                    const first = solver.cursor * 64;
+                    const count = @min(64, solver.model.variables.items.len - first);
+                    const mask = @as(u64, std.math.maxInt(u64)) >> @as(u6, @intCast(64 - count));
+                    solver.selection.block_remaining = solver.memory.candidates[solver.cursor] & mask;
+                    solver.selection.block = .{ .cardinality = 1 };
+                    solver.phase = .select_mrv_block;
+                }
+                return;
+            }
             if (solver.cursor == solver.model.variables.items.len) {
                 finish(solver);
                 return;
@@ -177,8 +207,27 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.selection.incidence = solver.model.offsets[variable];
                 solver.phase = .select_degree;
             } else {
-                scoreMrv(solver, cardinality);
+                scoreMrv(solver, cardinality, @intCast(solver.cursor - 1));
             }
+        },
+        .select_mrv_block => {
+            const remaining = solver.selection.block_remaining;
+            if (remaining == 0) {
+                solver.memory.mrv_blocks[solver.cursor] = solver.selection.block;
+                solver.phase = .select;
+                return;
+            }
+            const variable = solver.cursor * 64 + @ctz(remaining);
+            const cardinality = solver.memory.cardinalities[variable];
+            if (cardinality == 0) {
+                solver.contradiction();
+                return;
+            }
+            const best = &solver.selection.block;
+            if (best.cardinality == 1 or cardinality < best.cardinality) {
+                best.* = .{ .cardinality = cardinality, .variable = @intCast(variable) };
+            }
+            solver.selection.block_remaining = remaining & (remaining - 1);
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
