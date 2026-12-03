@@ -118,7 +118,7 @@ pub fn failure(solver: anytype) void {
     if (solver.memory.constraint_weights.len == 0) return;
     const binaries = solver.model.binaries.items.len;
     const constraint: usize = switch (solver.phase) {
-        .arc_singleton_prune, .arc_pair_prune, .arc_support, .ac4_prune => solver.active / 2,
+        .arc_singleton_prune, .arc_inverse_union, .arc_support, .ac4_prune => solver.active / 2,
         .count_scan, .count_dirty, .count_apply => solver.active - binaries,
         else => return,
     };

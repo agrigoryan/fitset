@@ -75,10 +75,12 @@ test "two target values revise one-word domains without residues in both directi
             const restriction: []const @import("reset.zig").Input = &.{.{ .variable = variable, .values = &.{ 0, 2 } }};
             const expected: []const u64 = if (variable == 0) &.{ 5, 12 } else &.{ 6, 5 };
             try solver.reset(restriction, 42);
-            while (solver.state == .running and solver.phase != .arc_pair_first) _ = solver.step(1);
-            try std.testing.expectEqual(.arc_pair_first, solver.phase);
+            while (solver.state == .running and solver.phase != .arc_inverse_union) _ = solver.step(1);
+            try std.testing.expectEqual(.arc_inverse_union, solver.phase);
+            const checks = solver.propagation.support_checks;
             _ = solver.step(1);
-            try std.testing.expectEqual(.arc_pair_prune, solver.phase);
+            try std.testing.expectEqual(.arc_inverse_union, solver.phase);
+            try std.testing.expectEqual(checks + 1, solver.propagation.support_checks);
             try std.testing.expectEqual(@as(u64, 15), solver.memory.domains[1 - variable]);
             try finish(solver, 1);
             try std.testing.expectEqual(.stable, solver.state);
@@ -92,6 +94,37 @@ test "two target values revise one-word domains without residues in both directi
             try std.testing.expectEqualSlices(u64, expected, solver.memory.domains);
         }
     }
+}
+
+test "inverse union consumes one live target row per work tick" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(64, null);
+    _ = try builder.addVariable(0, &.{ 0, 10, 19, 40, 63 });
+    _ = try builder.addVariable(0, &.{ 5, 23, 63 });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 10, 5 }, .{ 19, 23 }, .{ 40, 2 }, .{ 63, 5 } });
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .mode = .propagate };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    while (solver.state == .running and solver.phase != .arc_inverse_union) _ = solver.step(1);
+    try std.testing.expectEqual(.arc_inverse_union, solver.phase);
+    const initial = solver.memory.domains[0];
+    const checks = solver.propagation.support_checks;
+    for (1..3) |rows| {
+        _ = solver.step(1);
+        try std.testing.expectEqual(.arc_inverse_union, solver.phase);
+        try std.testing.expectEqual(checks + rows, solver.propagation.support_checks);
+        try std.testing.expectEqual(initial, solver.memory.domains[0]);
+    }
+    _ = solver.step(1);
+    try std.testing.expectEqual(checks + 3, solver.propagation.support_checks);
+    try finish(solver, 7);
+    try std.testing.expectEqual(.stable, solver.state);
+    try std.testing.expectEqualSlices(u64, &.{ (1 << 10) | (1 << 19) | (1 << 63), (1 << 5) | (1 << 23) }, solver.memory.domains);
 }
 
 test "multiword rectangular fixed points agree across propagation policies" {
