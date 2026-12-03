@@ -12,6 +12,7 @@ pub const Cache = struct {
     unassigned_xor: u32 = 0,
     dirty_first: u32 = std.math.maxInt(u32),
     dirty_end: u32 = 0,
+    dirty_count: u32 = 0,
 };
 
 pub const ScopeWord = struct {
@@ -40,9 +41,12 @@ pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
     const slot = &solver.memory.count_masks[count.cache_offset + word];
     const bit = model.mask(position);
     if (slot.mixed & bit == 0) return false;
-    slot.dirty |= bit;
-    entry.dirty_first = @min(entry.dirty_first, word);
-    entry.dirty_end = @max(entry.dirty_end, word + 1);
+    if (slot.dirty & bit == 0) {
+        slot.dirty |= bit;
+        entry.dirty_first = @min(entry.dirty_first, word);
+        entry.dirty_end = @max(entry.dirty_end, word + 1);
+        entry.dirty_count += 1;
+    }
     return true;
 }
 
@@ -60,7 +64,14 @@ pub fn begin(solver: anytype, index: usize) void {
     const entry = &solver.memory.count_cache[index];
     const cached = entry.*;
     const reuse = cached.generation == solver.propagation.generation;
-    if (reuse and (cached.min == cached.max or cached.dirty_end == 0)) return;
+    if (reuse) {
+        if (cached.min == cached.max or cached.dirty_count == 0) return;
+        const count = solver.model.counts.items[index];
+        const slack = @min(count.hi - cached.min, cached.max - count.lo);
+        // A dirty mixed variable can change either bound by at most one.
+        // Keep its bit pending if even all changes cannot make a bound tight.
+        if (cached.dirty_count < slack) return;
+    }
     resetCursor(solver);
     if (reuse) {
         solver.count_mask_word = cached.dirty_first;
@@ -68,6 +79,7 @@ pub fn begin(solver: anytype, index: usize) void {
     }
     entry.dirty_first = std.math.maxInt(u32);
     entry.dirty_end = 0;
+    entry.dirty_count = 0;
     solver.count_min = if (reuse) cached.min else 0;
     solver.count_max = if (reuse) cached.max else 0;
     solver.selection.unassigned = 0;

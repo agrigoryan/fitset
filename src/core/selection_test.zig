@@ -291,6 +291,33 @@ test "cached and linear variable scans choose the same search branches across un
     }
 }
 
+test "wide quota slack defers reclassification until the dirty bound is tight" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..4) |_| _ = try builder.addVariable(0, null);
+    try builder.addCount(0, &.{ 0, 1, 2, 3 }, &.{1}, 2, 2);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{ .{ .variable = 0, .value = 1 }, .{ .variable = 1, .value = 1 } });
+    try untilDecision(solver);
+    _ = solver.step(1);
+    try untilDecision(solver);
+    const cache = solver.memory.count_cache[0];
+    try std.testing.expectEqual(@as(u32, 1), cache.dirty_count);
+    try std.testing.expectEqual(@as(u32, 0), cache.min);
+    try std.testing.expectEqual(@as(u32, 4), cache.max);
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(@as(u64, 2), solver.decisions);
+    try std.testing.expectEqual(.solved, solver.state);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 1, 0, 0 }, solver.memory.assignment);
+}
+
 test "an inactive quota invalidates its last candidate's weighted block winner" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
