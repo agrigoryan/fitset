@@ -21,7 +21,7 @@ pub const ScopeWord = struct {
 };
 
 /// Return whether this incidence can change a quota. Pure domains stay pure until undo.
-pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
+pub inline fn markDirty(solver: anytype, task: u32, position: u32) bool {
     const index = task - solver.model.binaries.items.len * 2;
     const count = solver.model.counts.items[index];
     const entry = &solver.memory.count_cache[index];
@@ -60,7 +60,7 @@ fn resetCursor(solver: anytype) void {
     solver.count_outside = false;
 }
 
-pub fn begin(solver: anytype, index: usize) void {
+pub inline fn begin(solver: anytype, index: usize) void {
     const entry = &solver.memory.count_cache[index];
     const cached = entry.*;
     const reuse = cached.generation == solver.propagation.generation;
