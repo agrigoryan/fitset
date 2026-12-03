@@ -235,7 +235,7 @@ pub inline fn tick(solver: anytype, comptime phase: Phase) void {
                     if (keep == ~@as(u64, 0)) return;
                     const old = solver.memory.domains[word_index];
                     const bits = old & keep;
-                    if (bits != old and solver.change(variable_id, word_index, bits)) {
+                    if (bits != old and solver.change(variable_id, word_index, old, bits)) {
                         solver.schedule(variable_id, .count_apply);
                     }
                 },

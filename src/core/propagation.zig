@@ -192,7 +192,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const bits = old & rows[@as(usize, solver.value) * source.words + word];
             if (bits == old) {
                 solver.phase = next;
-            } else if (solver.change(solver.x, word_index, bits)) {
+            } else if (solver.change(solver.x, word_index, old, bits)) {
                 solver.schedule(solver.x, next);
             }
         },
@@ -259,9 +259,10 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             } else {
                 const source = solver.model.variables.items[solver.x];
                 const word_index = source.offset + solver.value / 64;
-                const bits = solver.memory.domains[word_index] & ~model.mask(solver.value);
+                const old = solver.memory.domains[word_index];
+                const bits = old & ~model.mask(solver.value);
                 solver.value += 1;
-                if (solver.change(solver.x, word_index, bits)) {
+                if (solver.change(solver.x, word_index, old, bits)) {
                     solver.schedule(solver.x, .arc_value);
                 }
             }

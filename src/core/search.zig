@@ -139,7 +139,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const old = solver.memory.domains[word_index];
             const bits = old & (if (frame.alternative) ~chosen else chosen);
             solver.word += 1;
-            if (bits != old and solver.change(frame.variable, word_index, bits)) {
+            if (bits != old and solver.change(frame.variable, word_index, old, bits)) {
                 solver.schedule(frame.variable, .apply_decision);
             }
         },

@@ -275,11 +275,9 @@ pub const Solver = struct {
         return cardinality;
     }
 
-    /// Internal pruning hook: bits must be a subset of the current domain word.
+    /// Internal pruning hook: bits must be a strict subset of the loaded word.
     /// Reserves undo capacity before mutation; false means search changed state/phase.
-    pub fn change(self: *Solver, variable: u32, word_index: usize, bits: u64) bool {
-        const old = self.memory.domains[word_index];
-        if (old == bits) return true;
+    pub fn change(self: *Solver, variable: u32, word_index: usize, old: u64, bits: u64) bool {
         if (self.frame_len > 0 and self.options.mode == .complete) {
             if (self.trail_len == self.memory.trail.len) {
                 self.state = .resource_limit;

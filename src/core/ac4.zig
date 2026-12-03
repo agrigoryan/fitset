@@ -127,7 +127,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
             solver.value = value + 1;
             if (memory.supports[arc.offset + value] == 0) {
-                if (solver.change(solver.x, word_index, old & ~model.mask(value))) {
+                if (solver.change(solver.x, word_index, old, old & ~model.mask(value))) {
                     solver.schedule(solver.x, .ac4_prune);
                 }
             }
