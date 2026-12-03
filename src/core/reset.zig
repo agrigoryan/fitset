@@ -53,8 +53,8 @@ pub fn reset(solver: anytype, inputs: []const Input, seed: u64) !void {
 }
 
 /// Applies copied restrictions one value/word per tick, without undo trail entries.
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .restrict_start => {
             if (solver.cursor == solver.restriction_len) {
                 solver.cursor = 0;

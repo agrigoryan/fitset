@@ -2,8 +2,8 @@ const std = @import("std");
 const model = @import("model.zig");
 
 /// Each call performs one bounded search primitive; all cursors live in Solver.
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .tie_draw => {
             const tie_count = solver.tie_count;
             const draw = solver.rng.next();

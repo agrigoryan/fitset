@@ -4,7 +4,7 @@
 const std = @import("std");
 const model = @import("model.zig");
 
-pub fn tick(solver: anytype) void {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     const state = &solver.propagation;
     const memory = &solver.memory.propagation;
     const arc = &memory.arcs[solver.active];
@@ -16,7 +16,7 @@ pub fn tick(solver: anytype) void {
     const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
     const reverse = if (solver.active % 2 == 0) relation.reverse else relation.forward;
 
-    switch (solver.phase) {
+    switch (phase) {
         .ac4_snapshot => {
             if (solver.word < target.words) {
                 memory.snapshots[arc.snapshot_offset + solver.word] =

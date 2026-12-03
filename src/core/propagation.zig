@@ -91,8 +91,8 @@ pub fn beginArc(solver: anytype) void {
 }
 
 /// One bounded word examination or value deletion; empty domain words take one tick each.
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .init_propagation => {
             const state = &solver.propagation;
             if (state.arc_index < solver.memory.propagation.arcs.len) {
@@ -198,7 +198,7 @@ pub fn tick(solver: anytype) void {
         .ac4_decrement,
         .ac4_prune,
         => {
-            if (enabled) @import("ac4.zig").tick(solver) else unreachable;
+            if (enabled) @import("ac4.zig").tick(solver, phase) else unreachable;
         },
         else => unreachable,
     }

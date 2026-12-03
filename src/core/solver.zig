@@ -260,7 +260,7 @@ pub const Solver = struct {
     fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
-            .arc_value,
+            inline .arc_value,
             .arc_support,
             .init_propagation,
             .init_residues,
@@ -271,13 +271,13 @@ pub const Solver = struct {
             .ac4_reverse,
             .ac4_decrement,
             .ac4_prune,
-            => @import("propagation.zig").tick(self),
-            .select, .select_degree, .select_scope, .init_weights => {
-                @import("selection.zig").tick(self);
+            => |phase| @import("propagation.zig").tick(self, phase),
+            inline .select, .select_degree, .select_scope, .init_weights => |phase| {
+                @import("selection.zig").tick(self, phase);
             },
-            .count_scan, .count_prune_scan, .count_apply => {
+            inline .count_scan, .count_prune_scan, .count_apply => |phase| {
                 if (@import("config").count) {
-                    @import("count.zig").tick(self);
+                    @import("count.zig").tick(self, phase);
                 } else {
                     unreachable;
                 }
@@ -289,7 +289,7 @@ pub const Solver = struct {
                     self.state = .solved;
                 }
             },
-            .tie_draw,
+            inline .tie_draw,
             .value_sum,
             .random_high,
             .random_low,
@@ -297,8 +297,10 @@ pub const Solver = struct {
             .decision,
             .apply_decision,
             .restore,
-            => @import("search.zig").tick(self),
-            .restrict_start, .restrict_scan, .restrict_apply => @import("reset.zig").tick(self),
+            => |phase| @import("search.zig").tick(self, phase),
+            inline .restrict_start, .restrict_scan, .restrict_apply => |phase| {
+                @import("reset.zig").tick(self, phase);
+            },
             .init_cards => {
                 if (self.cursor < compiled.variables.items.len) {
                     self.memory.cardinalities[self.cursor] = 0;

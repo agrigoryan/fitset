@@ -113,8 +113,8 @@ fn finish(solver: anytype) void {
     }
 }
 
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .init_weights => {
             if (solver.cursor < solver.memory.constraint_weights.len) {
                 solver.memory.constraint_weights[solver.cursor] = 1;

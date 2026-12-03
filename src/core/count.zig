@@ -2,9 +2,9 @@ const model = @import("model.zig");
 
 /// Advances one count-propagation primitive. Minimum counts definite members;
 /// maximum counts possible members, including those already definite.
-pub fn tick(solver: anytype) void {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     const count = solver.model.counts.items[solver.active - solver.model.binaries.items.len * 2];
-    switch (solver.phase) {
+    switch (phase) {
         .count_scan => {
             if (solver.count_index == count.scope.len) {
                 if (solver.count_min > count.hi or solver.count_max < count.lo) {
