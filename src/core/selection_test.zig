@@ -95,6 +95,34 @@ test "selection skips singleton words without skipping empty domains or ties" {
     try std.testing.expectEqual(@as(u64, 0), solver.decisions);
 }
 
+test "equal weighted values preserve the original draw bound and rank" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(130, &([_]u32{std.math.maxInt(u32)} ** 130));
+    const live = [_]u32{ 1, 65, 129 };
+    _ = try builder.addVariable(0, &live);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .weighted = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    for ([_]u64{ 0, 9, 42, 5601 }) |seed| {
+        try solver.reset(&.{}, seed);
+        try untilDecision(solver);
+        var rng = @import("rng.zig").Rng.init(seed);
+        const weight = @as(u64, std.math.maxInt(u32));
+        const bound = live.len * weight;
+        var sample: u64 = 0;
+        while (true) {
+            sample = (@as(u64, rng.next()) << 32) | rng.next();
+            if (sample >= (0 -% bound) % bound) break;
+        }
+        try std.testing.expectEqual(live[(sample % bound) / weight], solver.value);
+        try std.testing.expectEqual(rng.state, solver.rng.state);
+    }
+}
+
 test "deterministic MRV reuses unmodified blocks and rechecks dirty blocks" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

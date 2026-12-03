@@ -258,11 +258,17 @@ fn finish(solver: anytype) void {
             }
         }
         solver.value = 0;
+        solver.draw_value_weight = 1;
         if (solver.options.weighted) {
+            const variable = solver.model.variables.items[solver.best_variable];
+            solver.draw_value_weight = solver.model.universes.items[variable.universe].uniform_weight;
+        }
+        if (solver.draw_value_weight == 0) {
             solver.weight_sum = 0;
             solver.phase = .value_sum;
         } else {
-            solver.weight_sum = solver.memory.cardinalities[solver.best_variable];
+            const cardinality = solver.memory.cardinalities[solver.best_variable];
+            solver.weight_sum = @as(u64, cardinality) * solver.draw_value_weight;
             solver.phase = .random_high;
         }
         if (solver.selection.hints_set) {

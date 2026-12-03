@@ -10,6 +10,8 @@ pub const Error = error{
 
 pub const Universe = struct {
     size: u32,
+    // Positive when one weight describes the whole universe; zero for mixed weights.
+    uniform_weight: u32,
     weights: []u32,
 };
 
@@ -167,10 +169,13 @@ pub const Model = struct {
         {
             return error.InvalidArgument;
         }
+        var uniform_weight: u32 = 1;
         if (weights) |values| {
             if (values.len != size) return error.InvalidArgument;
+            uniform_weight = values[0];
             for (values) |weight| {
                 if (weight == 0) return error.InvalidArgument;
+                if (weight != uniform_weight) uniform_weight = 0;
             }
         }
 
@@ -181,7 +186,11 @@ pub const Model = struct {
         } else {
             @memset(owned_weights, 1);
         }
-        try self.universes.append(self.allocator, .{ .size = size, .weights = owned_weights });
+        try self.universes.append(self.allocator, .{
+            .size = size,
+            .uniform_weight = uniform_weight,
+            .weights = owned_weights,
+        });
         return @intCast(self.universes.items.len - 1);
     }
 

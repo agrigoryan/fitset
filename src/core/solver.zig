@@ -91,6 +91,7 @@ pub const Solver = struct {
     best_card: u32 = std.math.maxInt(u32),
     tie_count: u32 = 0,
     weight_sum: u64 = 0,
+    draw_value_weight: u32 = 1,
     random_value: u64 = 0,
 
     restriction_len: usize = 0,

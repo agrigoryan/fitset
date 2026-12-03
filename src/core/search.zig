@@ -69,13 +69,15 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 return;
             }
             solver.random_value %= solver.weight_sum;
+            // Preserve the original weighted bound and map that draw to a set-bit rank.
+            if (solver.draw_value_weight > 1) solver.random_value /= solver.draw_value_weight;
             solver.value = 0;
             solver.phase = .value_pick;
         },
         .value_pick => {
             const variable = solver.model.variables.items[solver.best_variable];
             const bits = solver.memory.domains[variable.offset + solver.value / 64];
-            if (!solver.options.weighted) {
+            if (solver.draw_value_weight != 0) {
                 const count = @popCount(bits);
                 if (solver.random_value < count) {
                     solver.value += selectBit(bits, @intCast(solver.random_value));
