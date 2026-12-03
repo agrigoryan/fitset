@@ -7,14 +7,13 @@ const model = @import("model.zig");
 pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     const state = &solver.propagation;
     const memory = &solver.memory.propagation;
-    const arc = &memory.arcs[solver.active];
-    const source = solver.model.variables.items[solver.x];
-    const target = solver.model.variables.items[solver.y];
-    const size = solver.model.universes.items[source.universe].size;
-    const binary = solver.model.binaries.items[solver.active / 2];
-    const relation = solver.model.relations.items[binary.relation];
-    const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
-    const reverse = if (solver.active % 2 == 0) relation.reverse else relation.forward;
+    const binding = &state.ac4;
+    const arc = binding.arc;
+    const source = binding.source;
+    const target = binding.target;
+    const size = binding.size;
+    const rows = binding.rows;
+    const reverse = binding.reverse;
 
     switch (phase) {
         .ac4_snapshot => {

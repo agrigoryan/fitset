@@ -47,7 +47,18 @@ pub const Storage = struct {
     }
 };
 
+const Ac4Binding = struct {
+    arc: *Arc,
+    source: *const model.Variable,
+    target: *const model.Variable,
+    size: u32,
+    rows: []const u64,
+    reverse: []const u64,
+};
+
 pub const State = struct {
+    // Bound when entering an AC4 revision; no cached metadata on singleton or AC3 paths.
+    ac4: Ac4Binding = undefined,
     ready: bool = false,
     trust_residues: bool = false,
     generation: u64 = 1,
@@ -87,14 +98,25 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         return;
     }
     if (enabled and solver.options.propagation == .ac4) {
-        const arc = solver.memory.propagation.arcs[solver.active];
-        if (arc.generation == solver.propagation.generation) {
-            solver.phase = .ac4_diff;
-            return;
-        }
+        const arc = &solver.memory.propagation.arcs[solver.active];
+        const current = arc.generation == solver.propagation.generation;
         // A cold singleton arc needs no counters: its target cannot shrink again
         // without failing, and undo invalidates counters before the target grows.
-        if (cardinality == 1) beginSingleton(solver) else solver.phase = .ac4_snapshot;
+        if (cardinality == 1 and !current) {
+            beginSingleton(solver);
+            return;
+        }
+        const source = &solver.model.variables.items[solver.x];
+        const forward = solver.active % 2 == 0;
+        solver.propagation.ac4 = .{
+            .arc = arc,
+            .source = source,
+            .target = &solver.model.variables.items[solver.y],
+            .size = solver.model.universes.items[source.universe].size,
+            .rows = if (forward) rows.forward else rows.reverse,
+            .reverse = if (forward) rows.reverse else rows.forward,
+        };
+        solver.phase = if (current) .ac4_diff else .ac4_snapshot;
     } else if (cardinality == 1) {
         beginSingleton(solver);
     } else {
