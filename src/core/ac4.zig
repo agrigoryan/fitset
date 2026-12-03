@@ -86,20 +86,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.memory.domains[source.offset + state.reverse_word];
                 state.support_word = state.reverse_word;
                 state.reverse_word += 1;
-                solver.phase = .ac4_decrement;
+                if (state.support_bits != 0) solver.phase = .ac4_decrement;
             }
         },
         .ac4_decrement => {
-            if (state.support_bits == 0) {
-                solver.phase = .ac4_reverse;
-            } else {
-                const value = state.support_word * 64 + @ctz(state.support_bits);
-                state.support_bits &= state.support_bits - 1;
-                const counter = &memory.supports[arc.offset + value];
-                std.debug.assert(counter.* > 0);
-                counter.* -= 1;
-                state.counter_updates += 1;
-            }
+            const value = state.support_word * 64 + @ctz(state.support_bits);
+            state.support_bits &= state.support_bits - 1;
+            const counter = &memory.supports[arc.offset + value];
+            std.debug.assert(counter.* > 0);
+            counter.* -= 1;
+            state.counter_updates += 1;
+            if (state.support_bits == 0) solver.phase = .ac4_reverse;
         },
         .ac4_prune => {
             if (solver.value == size) {

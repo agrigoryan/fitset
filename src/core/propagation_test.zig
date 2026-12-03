@@ -258,8 +258,17 @@ test "AC4 skips absent counters and rebuilds restored values after a failed hint
             const live = solver.memory.domains[compiled.variables.items[solver.x].offset];
             if (allowed & ~live != 0) skipped_absent = true;
             _ = solver.step(1);
-            try std.testing.expectEqual(.ac4_decrement, solver.phase);
-            try std.testing.expectEqual(@as(u64, 0), solver.propagation.support_bits & ~live);
+            const supports = allowed & live;
+            try std.testing.expectEqual(supports, solver.propagation.support_bits);
+            if (supports == 0) {
+                try std.testing.expectEqual(.ac4_reverse, solver.phase);
+            } else {
+                try std.testing.expectEqual(.ac4_decrement, solver.phase);
+                if (@popCount(supports) == 1) {
+                    _ = solver.step(1);
+                    try std.testing.expectEqual(.ac4_reverse, solver.phase);
+                }
+            }
             continue;
         }
         if (solver.phase == .ac4_prune and solver.value == 0) {
