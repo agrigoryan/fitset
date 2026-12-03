@@ -94,6 +94,19 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
+    if (cardinality == 2 and (!enabled or solver.options.propagation != .ac4) and solver.x != solver.y) {
+        const target = solver.model.variables.items[solver.y];
+        const source = solver.model.variables.items[solver.x];
+        if (target.words == 1 and source.words == 1) {
+            // Pair revisions do not read or create residues. Any previously
+            // cached support will still be checked for liveness before use.
+            const bits = solver.memory.domains[target.offset];
+            solver.value = @ctz(bits);
+            solver.propagation.pair_value = 63 - @as(u32, @clz(bits));
+            solver.phase = .arc_pair_first;
+            return;
+        }
+    }
     if (enabled and solver.options.propagation != .ac3 and !solver.propagation.ready) {
         // Bounds and singleton rows may solve the model without counter or residue metadata.
         if (cardinality == 1) beginSingleton(solver) else solver.phase = .init_propagation;
@@ -122,17 +135,6 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     } else if (cardinality == 1) {
         beginSingleton(solver);
     } else {
-        if (solver.options.propagation == .ac3 and cardinality == 2 and solver.x != solver.y) {
-            const target = solver.model.variables.items[solver.y];
-            const source = solver.model.variables.items[solver.x];
-            if (target.words == 1 and source.words == 1) {
-                const bits = solver.memory.domains[target.offset];
-                solver.value = @ctz(bits);
-                solver.propagation.pair_value = 63 - @as(u32, @clz(bits));
-                solver.phase = .arc_pair_first;
-                return;
-            }
-        }
         solver.propagation.trust_residues = enabled and solver.options.propagation == .cached and
             solver.memory.propagation.arcs[solver.active].generation == solver.propagation.generation;
         solver.phase = .arc_value;
