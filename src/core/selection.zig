@@ -278,6 +278,13 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     compareWeightedDegree(solver, cached.variable, cached.cardinality, cached.degree);
                 }
                 solver.cursor = end;
+            } else if (cached.generation == (solver.selection.generation | degree_upper_bound) and
+                cached.cardinality > 1 and solver.tie_count != 0 and
+                @as(u128, cached.cardinality) * solver.selection.best_degree >=
+                    @as(u128, solver.best_card) * cached.degree)
+            {
+                // A candidate in this later block cannot improve the global winner.
+                solver.cursor = end;
             } else {
                 const count = end - solver.cursor;
                 const mask = @as(u64, std.math.maxInt(u64)) >> @as(u6, @intCast(64 - count));
