@@ -198,7 +198,7 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                     }
                 }
             }
-            if (solver.domains_ready and solver.phase != .clear_queue) {
+            if (solver.domains_ready and solver.phase != .seed_queue) {
                 var queued: usize = 0;
                 for (solver.memory.queued, 0..) |flag, task| {
                     var occurrences: usize = 0;

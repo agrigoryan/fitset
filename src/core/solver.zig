@@ -75,7 +75,6 @@ pub const Solver = struct {
     count_inside: bool = false,
     count_outside: bool = false,
     count_mode: u32 = 0,
-    clear_next: Phase = .seed_queue,
 
     // MRV selection and weighted rejection sampling remain resumable across steps.
     best_variable: u32 = 0,
@@ -262,12 +261,9 @@ pub const Solver = struct {
             self.cursor = 0;
             self.variable = 0;
             self.domains_ready = false;
-            self.clear_next = .seed_queue;
             self.phase = .init_domains;
             return;
         }
-        self.cursor = 0;
-        self.clear_next = .restore;
         self.phase = .clear_queue;
     }
 
@@ -347,21 +343,26 @@ pub const Solver = struct {
                 }
             },
             .clear_queue => {
-                if (self.cursor < self.memory.queued.len) {
-                    self.memory.queued[self.cursor] = 0;
-                    self.cursor += 1;
-                } else {
+                if (self.qlen == 0) {
                     self.qhead = 0;
-                    self.qlen = 0;
                     self.cursor = 0;
-                    self.phase = self.clear_next;
+                    self.phase = .restore;
+                } else {
+                    const task = self.memory.queue[self.qhead];
+                    self.memory.queued[task] = 0;
+                    self.qhead = (self.qhead + 1) % self.memory.queue.len;
+                    self.qlen -= 1;
                 }
             },
             .seed_queue => {
+                // All tasks are queued unconditionally at the root, overwriting stale flags.
                 if (self.cursor < compiled.tasks()) {
-                    self.enqueue(@intCast(self.cursor));
+                    self.memory.queue[self.cursor] = @intCast(self.cursor);
+                    self.memory.queued[self.cursor] = 1;
                     self.cursor += 1;
                 } else {
+                    self.qhead = 0;
+                    self.qlen = self.cursor;
                     self.phase = .next_task;
                 }
             },

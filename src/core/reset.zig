@@ -58,8 +58,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         .restrict_start => {
             if (solver.cursor == solver.restriction_len) {
                 solver.cursor = 0;
-                solver.clear_next = .seed_queue;
-                solver.phase = .clear_queue;
+                solver.phase = .seed_queue;
                 solver.domains_ready = true;
                 return;
             }
