@@ -55,6 +55,41 @@ test "asymmetric chains propagate in both directions after reset with self edges
     }
 }
 
+test "two target values revise one-word AC3 domains in both directions" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(4, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 3 }, .{ 1, 0 }, .{ 2, 2 }, .{ 3, 1 } });
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .mode = .propagate, .restriction_capacity = 1, .value_capacity = 2 };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    for ([_]u32{ 0, 1 }) |variable| {
+        const restriction: []const @import("reset.zig").Input = &.{.{ .variable = variable, .values = &.{ 0, 2 } }};
+        const expected: []const u64 = if (variable == 0) &.{ 5, 12 } else &.{ 6, 5 };
+        try solver.reset(restriction, 42);
+        while (solver.state == .running and solver.phase != .arc_pair_first) _ = solver.step(1);
+        try std.testing.expectEqual(.arc_pair_first, solver.phase);
+        _ = solver.step(1);
+        try std.testing.expectEqual(.arc_pair_prune, solver.phase);
+        try std.testing.expectEqual(@as(u64, 15), solver.memory.domains[1 - variable]);
+        try finish(solver, 1);
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expectEqualSlices(u64, expected, solver.memory.domains);
+        const work = solver.work;
+        try solver.reset(restriction, 42);
+        try finish(solver, std.math.maxInt(u64));
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expectEqual(work, solver.work);
+        try std.testing.expectEqualSlices(u64, expected, solver.memory.domains);
+    }
+}
+
 test "multiword rectangular fixed points agree across propagation policies" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

@@ -26,6 +26,8 @@ pub const Phase = enum {
     next_task,
     arc_singleton_find,
     arc_singleton_prune,
+    arc_pair_first,
+    arc_pair_prune,
     arc_value,
     arc_support,
     schedule,
@@ -344,6 +346,8 @@ pub const Solver = struct {
         switch (self.phase) {
             inline .arc_singleton_find,
             .arc_singleton_prune,
+            .arc_pair_first,
+            .arc_pair_prune,
             .arc_value,
             .arc_support,
             .init_propagation,

@@ -72,6 +72,8 @@ pub const State = struct {
     reverse_word: usize = 0,
     support_bits: u64 = 0,
     support_word: usize = 0,
+    pair_value: u32 = 0,
+    pair_remaining: u64 = 0,
 
     // Each statistic increments at most once per work tick and resets with
     // work. The u64 work budget proves the unchecked increments do not wrap.
@@ -120,6 +122,17 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     } else if (cardinality == 1) {
         beginSingleton(solver);
     } else {
+        if (solver.options.propagation == .ac3 and cardinality == 2 and solver.x != solver.y) {
+            const target = solver.model.variables.items[solver.y];
+            const source = solver.model.variables.items[solver.x];
+            if (target.words == 1 and source.words == 1) {
+                const bits = solver.memory.domains[target.offset];
+                solver.value = @ctz(bits);
+                solver.propagation.pair_value = 63 - @as(u32, @clz(bits));
+                solver.phase = .arc_pair_first;
+                return;
+            }
+        }
         solver.propagation.trust_residues = enabled and solver.options.propagation == .cached and
             solver.memory.propagation.arcs[solver.active].generation == solver.propagation.generation;
         solver.phase = .arc_value;
@@ -194,6 +207,35 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.phase = next;
             } else if (solver.change(solver.x, word_index, old, bits)) {
                 solver.schedule(solver.x, next);
+            }
+        },
+        .arc_pair_first, .arc_pair_prune => {
+            const source = solver.model.variables.items[solver.x];
+            const old = solver.memory.domains[source.offset];
+            if (old == 0) {
+                solver.phase = .next_task;
+                return;
+            }
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.reverse else relation.forward;
+            const supported = old & rows[solver.value];
+            solver.propagation.support_checks +%= 1;
+            if (phase == .arc_pair_first) {
+                if (supported == old) {
+                    solver.phase = .next_task;
+                } else {
+                    solver.propagation.pair_remaining = old & ~supported;
+                    solver.value = solver.propagation.pair_value;
+                    solver.phase = .arc_pair_prune;
+                }
+            } else {
+                const bits = supported | (old & ~solver.propagation.pair_remaining);
+                if (bits == old) {
+                    solver.phase = .next_task;
+                } else if (solver.change(solver.x, source.offset, old, bits)) {
+                    solver.schedule(solver.x, .next_task);
+                }
             }
         },
         .arc_value => {
