@@ -154,8 +154,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 const entry = solver.memory.trail[solver.trail_len];
                 const current = solver.memory.domains[entry.word];
                 solver.memory.domains[entry.word] = entry.old;
-                const cardinality = solver.memory.cardinalities[entry.variable];
-                solver.setCardinality(entry.variable, cardinality + @popCount(entry.old & ~current), entry.word, entry.old);
+                _ = solver.updateCardinality(entry.variable, entry.word, current, entry.old, true);
             } else if (!frame.alternative) {
                 frame.alternative = true;
                 solver.word = 0;

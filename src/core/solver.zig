@@ -243,11 +243,14 @@ pub const Solver = struct {
         self.phase = .schedule;
     }
 
-    /// Update a live cardinality following a mutation of the supplied domain word.
-    pub fn setCardinality(self: *Solver, variable: u32, cardinality: u32, word_index: usize, bits: u64) void {
-        const previous = self.memory.cardinalities[variable];
-        self.memory.cardinalities[variable] = cardinality;
-        if (previous != cardinality) {
+    /// Keep cardinality and selection state in sync after a monotone word change.
+    pub fn updateCardinality(self: *Solver, variable: u32, word_index: usize, old: u64, bits: u64, comptime restoring: bool) u32 {
+        const card = &self.memory.cardinalities[variable];
+        const previous = card.*;
+        const delta = @popCount(old ^ bits);
+        const cardinality = if (restoring) previous + delta else previous - delta;
+        card.* = cardinality;
+        if (delta != 0) {
             if (self.memory.mrv_blocks.len != 0) {
                 self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
             }
@@ -269,6 +272,7 @@ pub const Solver = struct {
                 self.memory.assignment[variable] = if (bits == 0) std.math.maxInt(u32) else @intCast((word_index - offset) * 64 + @ctz(bits));
             }
         }
+        return cardinality;
     }
 
     /// Internal pruning hook: bits must be a subset of the current domain word.
@@ -291,10 +295,8 @@ pub const Solver = struct {
             self.trail_peak = @max(self.trail_peak, self.trail_len);
         }
         self.memory.domains[word_index] = bits;
-        const previous = self.memory.cardinalities[variable];
-        const cardinality = previous - @popCount(old & ~bits);
-        self.setCardinality(variable, cardinality, word_index, bits);
-        self.selection.became_singleton = cardinality == 1 and previous != 1;
+        const cardinality = self.updateCardinality(variable, word_index, old, bits, false);
+        self.selection.became_singleton = cardinality == 1;
         self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and self.selection.became_singleton;
         if (cardinality == 0) {
             self.contradiction();

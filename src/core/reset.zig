@@ -93,8 +93,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const old = solver.memory.domains[word_index];
             const bits = old & solver.restrict_bits;
             solver.memory.domains[word_index] = bits;
-            const cardinality = solver.memory.cardinalities[restriction.variable] - @popCount(old & ~bits);
-            solver.setCardinality(restriction.variable, cardinality, word_index, bits);
+            const cardinality = solver.updateCardinality(restriction.variable, word_index, old, bits, false);
             solver.root_all_supported = solver.root_all_supported and cardinality > variable.safe_above;
             solver.word += 1;
             if (solver.word == variable.words) {
