@@ -166,13 +166,34 @@ fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
     solver.phase = .select;
 }
 
+inline fn scoreOrder(card: u32, degree: u64, prior_card: u32, prior_degree: u64) std.math.Order {
+    // Cached degrees fit in 32 bits, and so do most live degree sums. On Wasm
+    // a pair of single i64 products avoids emulating the full wide products.
+    if (@import("builtin").target.cpu.arch == .wasm32 and (degree | prior_degree) <= std.math.maxInt(u32)) {
+        const narrow: u32 = @truncate(degree);
+        const prior_narrow: u32 = @truncate(prior_degree);
+        return std.math.order(@as(u64, card) * prior_narrow, @as(u64, prior_card) * narrow);
+    }
+    return std.math.order(@as(u128, card) * prior_degree, @as(u128, prior_card) * degree);
+}
+
+test "weighted degree ratio ordering is exact with wide degrees" {
+    const max = std.math.maxInt(u32);
+    try std.testing.expectEqual(.eq, scoreOrder(max, max, max - 1, max - 1));
+    try std.testing.expectEqual(.lt, scoreOrder(max - 1, max, max, max - 1));
+    const wide: u64 = @as(u64, max) * max;
+    try std.testing.expectEqual(.eq, scoreOrder(max, wide, 1, max));
+    try std.testing.expectEqual(.gt, scoreOrder(max, wide - 1, 1, max));
+    try std.testing.expectEqual(.gt, scoreOrder(max, wide - 1, max, wide));
+}
+
 fn scoreWeightedDegree(solver: anytype) void {
     const variable: u32 = @intCast(solver.cursor - 1);
     const cardinality = solver.memory.cardinalities[variable];
     const degree = @max(1, solver.selection.degree);
     if (solver.memory.wdeg_blocks.len != 0) {
         const best = &solver.selection.wdeg_block;
-        if (best.cardinality == 1 or @as(u128, cardinality) * best.degree < @as(u128, best.cardinality) * degree) {
+        if (best.cardinality == 1 or scoreOrder(cardinality, degree, best.cardinality, best.degree) == .lt) {
             best.* = .{
                 .generation = solver.selection.generation,
                 .variable = variable,
@@ -181,8 +202,7 @@ fn scoreWeightedDegree(solver: anytype) void {
             };
             const prior = solver.memory.wdeg_blocks[variable / 64];
             if (prior.generation == (solver.selection.generation | degree_upper_bound) and
-                prior.cardinality > 1 and @as(u128, cardinality) * prior.degree ==
-                @as(u128, prior.cardinality) * degree)
+                prior.cardinality > 1 and scoreOrder(cardinality, degree, prior.cardinality, prior.degree) == .eq)
             {
                 // Ascending traversal found the first candidate meeting the bound.
                 solver.selection.block_remaining = 0;
@@ -207,9 +227,7 @@ fn beginDegree(solver: anytype, variable: usize) void {
             const best = solver.selection.wdeg_block;
             const cardinality = solver.memory.cardinalities[variable];
             const upper = @max(1, cached.value);
-            if (best.cardinality > 1 and @as(u128, cardinality) * best.degree >=
-                @as(u128, best.cardinality) * upper)
-            {
+            if (best.cardinality > 1 and scoreOrder(cardinality, upper, best.cardinality, best.degree) != .lt) {
                 return;
             }
         }
@@ -231,15 +249,13 @@ fn cacheDegree(solver: anytype) void {
 }
 
 fn compareWeightedDegree(solver: anytype, variable: u32, cardinality: u32, degree: u64) void {
-    // Products can exceed u64 even though each degree sum fits in u64.
-    const candidate = @as(u128, cardinality) * solver.selection.best_degree;
-    const best = @as(u128, solver.best_card) * degree;
-    if (solver.tie_count == 0 or candidate < best) {
+    const order = scoreOrder(cardinality, degree, solver.best_card, solver.selection.best_degree);
+    if (solver.tie_count == 0 or order == .lt) {
         solver.best_card = cardinality;
         solver.selection.best_degree = degree;
         solver.best_variable = variable;
         solver.tie_count = 1;
-    } else if (candidate == best) {
+    } else if (order == .eq) {
         tie(solver);
     }
 }
@@ -303,8 +319,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.cursor = end;
             } else if (cached.generation == (solver.selection.generation | degree_upper_bound) and
                 cached.cardinality > 1 and solver.tie_count != 0 and
-                @as(u128, cached.cardinality) * solver.selection.best_degree >=
-                    @as(u128, solver.best_card) * cached.degree)
+                scoreOrder(cached.cardinality, cached.degree, solver.best_card, solver.selection.best_degree) != .lt)
             {
                 // A candidate in this later block cannot improve the global winner.
                 solver.cursor = end;
