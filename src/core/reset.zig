@@ -59,7 +59,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             if (solver.cursor == solver.restriction_len) {
                 solver.cursor = 0;
                 solver.qhead = 0;
-                solver.qlen = 0;
+                solver.qtail = 0;
                 // Empty count scopes do not participate in any variable's incidence.
                 if (!solver.root_all_supported or solver.model.counts.items.len != 0) {
                     solver.phase = .seed_queue;

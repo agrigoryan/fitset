@@ -90,7 +90,8 @@ pub const Storage = struct {
                 else
                     0,
             ),
-            .queue = try workspace.take(u32, model.tasks()),
+            // One spare slot distinguishes a full ring from head == tail.
+            .queue = try workspace.take(u32, std.math.add(usize, model.tasks(), 1) catch return error.Overflow),
             .queued = try workspace.take(u64, std.math.divCeil(usize, model.tasks(), 64) catch unreachable),
             .count_cache = try workspace.take(@import("count.zig").Cache, model.counts.items.len),
             .count_masks = try workspace.take(@import("count.zig").ScopeWord, model.count_scope_words),

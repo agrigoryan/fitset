@@ -295,20 +295,22 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
             if (solver.domains_ready and solver.phase != .seed_queue and
                 solver.phase != .seed_empty_queue and solver.phase != .seed_weights)
             {
+                const capacity = solver.memory.queue.len;
+                try std.testing.expect(solver.qhead < capacity);
+                try std.testing.expect(solver.qtail < capacity);
+                const length = (solver.qtail + capacity - solver.qhead) % capacity;
                 var queued: usize = 0;
                 for (0..compiled.tasks()) |task| {
                     const flag = @import("model.zig").has(solver.memory.queued, @intCast(task));
                     var occurrences: usize = 0;
-                    for (0..solver.qlen) |index| {
-                        const queued_task = solver.memory.queue[
-                            (solver.qhead + index) % solver.memory.queue.len
-                        ];
+                    for (0..length) |index| {
+                        const queued_task = solver.memory.queue[(solver.qhead + index) % capacity];
                         if (queued_task == task) occurrences += 1;
                     }
                     try std.testing.expectEqual(@as(usize, @intFromBool(flag)), occurrences);
                     queued += @intFromBool(flag);
                 }
-                try std.testing.expectEqual(solver.qlen, queued);
+                try std.testing.expectEqual(length, queued);
             }
             try std.testing.expect(solver.work < 100000);
         }

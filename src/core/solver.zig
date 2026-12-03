@@ -111,7 +111,7 @@ pub const Solver = struct {
     variable: u32 = 0,
     word: usize = 0,
     qhead: usize = 0,
-    qlen: usize = 0,
+    qtail: usize = 0,
     active: u32 = 0,
     x: u32 = 0,
     y: u32 = 0,
@@ -207,12 +207,20 @@ pub const Solver = struct {
         const flags = &self.memory.queued[task / 64];
         const bit = model.mask(task);
         if (flags.* & bit != 0) return;
-        const queue_len = self.memory.queue.len;
-        std.debug.assert(self.qlen < queue_len);
-        const tail = self.qhead + self.qlen;
-        self.memory.queue[if (tail < queue_len) tail else tail - queue_len] = task;
-        self.qlen += 1;
+        const tail = self.qtail;
+        const next = tail + 1;
+        self.qtail = if (next == self.memory.queue.len) 0 else next;
+        std.debug.assert(self.qtail != self.qhead);
+        self.memory.queue[tail] = task;
         flags.* |= bit;
+    }
+
+    inline fn dequeue(self: *Solver) u32 {
+        const task = self.memory.queue[self.qhead];
+        const next = self.qhead + 1;
+        self.qhead = if (next == self.memory.queue.len) 0 else next;
+        self.memory.queued[task / 64] &= ~model.mask(task);
+        return task;
     }
 
     /// Internal propagator hook: schedule incidence entries one per subsequent tick.
@@ -419,16 +427,13 @@ pub const Solver = struct {
                 }
             },
             .clear_queue => {
-                if (self.qlen == 0) {
+                if (self.qhead == self.qtail) {
                     self.qhead = 0;
+                    self.qtail = 0;
                     self.cursor = 0;
                     self.phase = .restore;
                 } else {
-                    const task = self.memory.queue[self.qhead];
-                    self.memory.queued[task / 64] &= ~model.mask(task);
-                    const next_head = self.qhead + 1;
-                    self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
-                    self.qlen -= 1;
+                    _ = self.dequeue();
                 }
             },
             .seed_weights => {
@@ -470,16 +475,16 @@ pub const Solver = struct {
                         }
                     }
                     // Root seeding overwrites every flag, regardless of prior runs.
-                    self.memory.queue[self.qlen] = task;
+                    self.memory.queue[self.qtail] = task;
                     self.memory.queued[task / 64] |= model.mask(task);
-                    self.qlen += 1;
+                    self.qtail += 1;
                 } else {
                     self.selection.weights_ready = true;
                     self.phase = .next_task;
                 }
             },
             .next_task => {
-                if (self.qlen == 0) {
+                if (self.qhead == self.qtail) {
                     self.cursor = 0;
                     self.all_assigned = true;
                     self.best_card = std.math.maxInt(u32);
@@ -487,11 +492,7 @@ pub const Solver = struct {
                     self.phase = if (self.memory.wdeg_blocks.len != 0) .select_wdeg_block else .select;
                     return;
                 }
-                self.active = self.memory.queue[self.qhead];
-                const next_head = self.qhead + 1;
-                self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
-                self.qlen -= 1;
-                self.memory.queued[self.active / 64] &= ~model.mask(self.active);
+                self.active = self.dequeue();
                 if (self.active >= compiled.binaries.items.len * 2) {
                     @import("count.zig").begin(self, self.active - compiled.binaries.items.len * 2);
                     return;
