@@ -210,9 +210,15 @@ pub const Solver = struct {
             self.phase = resume_phase;
             return;
         }
+        const start = self.model.offsets[variable];
+        const end = self.model.offsets[variable + 1];
+        if (start == end) {
+            self.phase = resume_phase;
+            return;
+        }
         self.resume_phase = resume_phase;
-        self.cursor = self.model.offsets[variable];
-        self.schedule_end = self.model.offsets[variable + 1];
+        self.cursor = start;
+        self.schedule_end = end;
         self.phase = .schedule;
     }
 
@@ -484,20 +490,17 @@ pub const Solver = struct {
                 @import("propagation.zig").beginArc(self, binary.relation);
             },
             .schedule => {
-                if (self.cursor < self.schedule_end) {
-                    const incidence = self.cursor;
-                    const task = compiled.incidence[incidence];
-                    if (self.selection.invalidate_neighbors and task < compiled.binaries.items.len * 2) {
-                        @import("selection.zig").invalidateNeighbor(self, task);
-                    }
-                    self.cursor += 1;
-                    if (@import("config").count and task >= compiled.binaries.items.len * 2) {
-                        if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
-                    }
-                    self.enqueue(task);
-                } else {
-                    self.phase = self.resume_phase;
+                const incidence = self.cursor;
+                const task = compiled.incidence[incidence];
+                if (self.selection.invalidate_neighbors and task < compiled.binaries.items.len * 2) {
+                    @import("selection.zig").invalidateNeighbor(self, task);
                 }
+                self.cursor += 1;
+                if (self.cursor == self.schedule_end) self.phase = self.resume_phase;
+                if (@import("config").count and task >= compiled.binaries.items.len * 2) {
+                    if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
+                }
+                self.enqueue(task);
             },
             .validate_values => {
                 if (self.variable == compiled.variables.items.len) {
