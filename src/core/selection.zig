@@ -194,10 +194,8 @@ test "weighted degree ratio ordering is exact with wide degrees" {
     try std.testing.expectEqual(.gt, scoreOrder(max, wide - 1, max, wide));
 }
 
-fn scoreWeightedDegree(solver: anytype) void {
-    const variable: u32 = @intCast(solver.cursor - 1);
-    const cardinality = solver.memory.cardinalities[variable];
-    const degree = @max(1, solver.selection.degree);
+fn scoreWeightedDegree(solver: anytype, variable: u32, cardinality: u32, sum: u64) void {
+    const degree = @max(1, sum);
     if (solver.memory.wdeg_blocks.len != 0) {
         const best = &solver.selection.wdeg_block;
         if (best.cardinality == 1 or scoreOrder(cardinality, degree, best.cardinality, best.degree) == .lt) {
@@ -220,19 +218,17 @@ fn scoreWeightedDegree(solver: anytype) void {
     }
 }
 
-fn beginDegree(solver: anytype, variable: usize) void {
+fn beginDegree(solver: anytype, variable: u32, cardinality: u32) void {
     if (solver.memory.degrees.len != 0) {
         const cached = solver.memory.degrees[variable];
         if (cached.generation == solver.selection.generation) {
-            solver.selection.degree = cached.value;
-            scoreWeightedDegree(solver);
+            scoreWeightedDegree(solver, variable, cardinality, cached.value);
             return;
         }
         if (solver.memory.wdeg_blocks.len != 0 and
             cached.generation == (solver.selection.generation | degree_upper_bound))
         {
             const best = solver.selection.wdeg_block;
-            const cardinality = solver.memory.cardinalities[variable];
             const upper = @max(1, cached.value);
             if (best.cardinality > 1 and scoreOrder(cardinality, upper, best.cardinality, best.degree) != .lt) {
                 return;
@@ -355,12 +351,13 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const variable = index * 64 + @ctz(remaining);
             solver.selection.block_remaining = remaining & (remaining - 1);
             solver.cursor = variable + 1;
-            if (solver.memory.cardinalities[variable] == 0) {
+            const cardinality = solver.memory.cardinalities[variable];
+            if (cardinality == 0) {
                 solver.contradiction();
                 return;
             }
             solver.all_assigned = false;
-            beginDegree(solver, variable);
+            beginDegree(solver, @intCast(variable), cardinality);
         },
         .select => {
             if (solver.memory.mrv_blocks.len != 0) {
@@ -411,7 +408,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
             solver.all_assigned = false;
             if (solver.options.variable_order == .dom_wdeg) {
-                beginDegree(solver, solver.cursor - 1);
+                beginDegree(solver, @intCast(solver.cursor - 1), cardinality);
             } else {
                 scoreMrv(solver, cardinality, @intCast(solver.cursor - 1));
             }
@@ -441,7 +438,8 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
                 cacheDegree(solver);
                 solver.phase = if (solver.memory.wdeg_blocks.len == 0) .select else .select_wdeg_candidate;
-                scoreWeightedDegree(solver);
+                const variable: u32 = @intCast(solver.cursor - 1);
+                scoreWeightedDegree(solver, variable, solver.memory.cardinalities[variable], solver.selection.degree);
                 return;
             }
             const task = solver.model.incidence[solver.selection.incidence];
