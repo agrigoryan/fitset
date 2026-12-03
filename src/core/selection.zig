@@ -15,6 +15,13 @@ pub const Degree = struct {
 
 const disabled_generation = std.math.maxInt(u32);
 
+pub const WdegBlock = struct {
+    generation: u32 = 0,
+    variable: u32 = 0,
+    cardinality: u32 = 1,
+    degree: u64 = 1,
+};
+
 pub const MrvBlock = struct {
     // Universe sizes never reach maxInt(u32), so it marks an unknown winner.
     pub const dirty = std.math.maxInt(u32);
@@ -60,6 +67,8 @@ pub const State = struct {
     unassigned: u32 = 0,
     block: MrvBlock = .{},
     block_remaining: u64 = 0,
+    wdeg_block: WdegBlock = .{},
+    wdeg_end: usize = 0,
 };
 
 test "dirty MRV block bounds account for later deletions and empty domains" {
@@ -128,6 +137,7 @@ pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[task / 2];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
     solver.memory.degrees[neighbor].generation = 0;
+    if (solver.memory.wdeg_blocks.len != 0) solver.memory.wdeg_blocks[neighbor / 64].generation = 0;
 }
 
 fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
@@ -140,15 +150,32 @@ fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
 }
 
 fn scoreWeightedDegree(solver: anytype) void {
-    const cardinality = solver.memory.cardinalities[solver.cursor - 1];
+    const variable: u32 = @intCast(solver.cursor - 1);
+    const cardinality = solver.memory.cardinalities[variable];
     const degree = @max(1, solver.selection.degree);
+    if (solver.memory.wdeg_blocks.len != 0) {
+        const best = &solver.selection.wdeg_block;
+        if (best.cardinality == 1 or @as(u128, cardinality) * best.degree < @as(u128, best.cardinality) * degree) {
+            best.* = .{
+                .generation = solver.selection.generation,
+                .variable = variable,
+                .cardinality = cardinality,
+                .degree = degree,
+            };
+        }
+    } else {
+        compareWeightedDegree(solver, variable, cardinality, degree);
+    }
+}
+
+fn compareWeightedDegree(solver: anytype, variable: u32, cardinality: u32, degree: u64) void {
     // Products can exceed u64 even though each degree sum fits in u64.
     const candidate = @as(u128, cardinality) * solver.selection.best_degree;
     const best = @as(u128, solver.best_card) * degree;
     if (solver.tie_count == 0 or candidate < best) {
         solver.best_card = cardinality;
         solver.selection.best_degree = degree;
-        solver.best_variable = @intCast(solver.cursor - 1);
+        solver.best_variable = variable;
         solver.tie_count = 1;
     } else if (candidate == best) {
         tie(solver);
@@ -197,7 +224,38 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.phase = .restrict_start;
             }
         },
+        .select_wdeg_block => {
+            if (solver.cursor == solver.model.variables.items.len) {
+                finish(solver);
+                return;
+            }
+            const index = solver.cursor / 64;
+            const end = solver.cursor + @min(64, solver.model.variables.items.len - solver.cursor);
+            const cached = solver.memory.wdeg_blocks[index];
+            if (cached.generation == solver.selection.generation) {
+                if (cached.cardinality > 1) {
+                    solver.all_assigned = false;
+                    compareWeightedDegree(solver, cached.variable, cached.cardinality, cached.degree);
+                }
+                solver.cursor = end;
+            } else {
+                solver.selection.wdeg_block = .{ .generation = solver.selection.generation };
+                solver.selection.wdeg_end = end;
+                solver.phase = .select;
+            }
+        },
         .select => {
+            if (solver.memory.wdeg_blocks.len != 0 and solver.cursor == solver.selection.wdeg_end) {
+                const block = solver.selection.wdeg_block;
+                if (block.generation != disabled_generation) {
+                    solver.memory.wdeg_blocks[(solver.cursor - 1) / 64] = block;
+                }
+                if (block.cardinality > 1) {
+                    compareWeightedDegree(solver, block.variable, block.cardinality, block.degree);
+                }
+                solver.phase = .select_wdeg_block;
+                return;
+            }
             if (solver.memory.mrv_blocks.len != 0) {
                 if (solver.cursor == solver.memory.mrv_blocks.len) {
                     finish(solver);

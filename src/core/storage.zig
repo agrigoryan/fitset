@@ -54,6 +54,7 @@ pub const Storage = struct {
     // Selection can skip singleton runs without losing empty domains or tie order.
     candidates: []u64,
     mrv_blocks: []@import("selection.zig").MrvBlock,
+    wdeg_blocks: []@import("selection.zig").WdegBlock,
     queue: []u32,
     queued: []u8,
     trail: []Trail,
@@ -75,6 +76,14 @@ pub const Storage = struct {
             .mrv_blocks = try workspace.take(
                 @import("selection.zig").MrvBlock,
                 if (options.variable_order == .mrv and !options.random_ties and blocks > 1)
+                    blocks
+                else
+                    0,
+            ),
+            .wdeg_blocks = try workspace.take(
+                @import("selection.zig").WdegBlock,
+                if (options.variable_order == .dom_wdeg and !options.random_ties and
+                    model.counts.items.len == 0 and blocks > 1)
                     blocks
                 else
                     0,

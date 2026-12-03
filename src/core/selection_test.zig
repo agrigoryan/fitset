@@ -133,6 +133,40 @@ test "deterministic MRV reuses unmodified blocks and rechecks dirty blocks" {
     try std.testing.expectEqual(@as(u64, 0), solver.decisions);
 }
 
+test "weighted-degree block winners are invalidated across block boundaries" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..131) |i| {
+        const domain: ?[]const u32 = switch (i) {
+            0, 64, 65, 66, 128, 129, 130 => null,
+            else => &.{0},
+        };
+        _ = try builder.addVariable(0, domain);
+    }
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    for (0..3) |_| try builder.addBinary(0, 64, 0);
+    try builder.addBinary(0, 65, 0);
+    try builder.addBinary(0, 66, 0);
+    try builder.addBinary(128, 129, 0);
+    try builder.addBinary(128, 130, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+
+    const options = Options{ .variable_order = .dom_wdeg };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
+    try std.testing.expectEqual(@as(u64, 3), solver.memory.wdeg_blocks[1].degree);
+    _ = solver.step(1);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 128), solver.best_variable);
+    try std.testing.expectEqual(@as(u64, 1), solver.memory.wdeg_blocks[1].degree);
+    try std.testing.expectEqual(@as(u64, 2), solver.memory.wdeg_blocks[2].degree);
+}
+
 test "binary degree cache invalidates neighbors of a newly assigned variable" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
