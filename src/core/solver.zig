@@ -146,18 +146,20 @@ pub const Solver = struct {
     /// Runs at most quantum bounded primitives and returns the number consumed.
     /// Terminal states and a zero quantum are no-ops.
     pub fn step(self: *Solver, quantum: u64) u64 {
+        const limit = if (self.options.work_limit == 0)
+            std.math.maxInt(u64)
+        else
+            self.options.work_limit;
+        const budget = @min(quantum, limit -| self.work);
         var used: u64 = 0;
-        while (used < quantum and self.state == .running) {
-            if (self.work == std.math.maxInt(u64) or
-                (self.options.work_limit != 0 and self.work >= self.options.work_limit))
-            {
-                self.state = .limit_reached;
-                self.limit_reason = 1;
-                break;
-            }
+        while (used < budget and self.state == .running) : (used += 1) {
             self.tick();
-            self.work += 1;
-            used += 1;
+        }
+        self.work += used;
+        // Report the limit only if another tick was requested and the solver is still running.
+        if (used < quantum and self.state == .running) {
+            self.state = .limit_reached;
+            self.limit_reason = 1;
         }
         return used;
     }

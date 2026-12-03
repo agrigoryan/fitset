@@ -47,6 +47,46 @@ test "reset pins, unpinning, cancellation, transactional failure and capacity" {
     try std.testing.expectEqual(State.solved, solver.state);
 }
 
+test "step reports work exhaustion only when another tick is requested" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(1, null);
+    _ = try builder.addVariable(0, null);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+
+    const options = Options{ .work_limit = 2 };
+    const buffer = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(buffer);
+    const solver = try Solver.init(buffer, &compiled, options);
+    try std.testing.expectEqual(@as(u64, 2), solver.step(2));
+    try std.testing.expectEqual(State.running, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.step(0));
+    try std.testing.expectEqual(State.running, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.step(1));
+    try std.testing.expectEqual(State.limit_reached, solver.state);
+    try std.testing.expectEqual(@as(u64, 2), solver.work);
+
+    try solver.reset(&.{}, 42);
+    solver.options.work_limit = 0;
+    solver.work = std.math.maxInt(u64) - 1;
+    try std.testing.expectEqual(@as(u64, 1), solver.step(2));
+    try std.testing.expectEqual(State.limit_reached, solver.state);
+    try std.testing.expectEqual(std.math.maxInt(u64), solver.work);
+
+    try solver.reset(&.{}, 42);
+    const required = solver.step(1000);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try solver.reset(&.{}, 42);
+    solver.options.work_limit = required;
+    try std.testing.expectEqual(required, solver.step(required + 1));
+    try std.testing.expectEqual(State.solved, solver.state);
+}
+
 test "count fixed point does not requeue unchanged singleton domains" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
