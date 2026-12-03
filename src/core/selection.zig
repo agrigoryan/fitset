@@ -21,6 +21,11 @@ pub const WdegBlock = struct {
     variable: u32 = 0,
     cardinality: u32 = 1,
     degree: u64 = 1,
+
+    pub fn invalidateWinner(self: *WdegBlock) void {
+        // A worsened winner is a lower bound for the scores of the remaining candidates.
+        self.generation |= degree_upper_bound;
+    }
 };
 
 pub const MrvBlock = struct {
@@ -142,7 +147,7 @@ pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     if (solver.memory.wdeg_blocks.len != 0) {
         // Losing an active edge can only worsen a score. A different winner stays best.
         const block = &solver.memory.wdeg_blocks[neighbor / 64];
-        if (block.variable == neighbor) block.generation = 0;
+        if (block.variable == neighbor) block.invalidateWinner();
     }
 }
 
@@ -168,6 +173,14 @@ fn scoreWeightedDegree(solver: anytype) void {
                 .cardinality = cardinality,
                 .degree = degree,
             };
+            const prior = solver.memory.wdeg_blocks[variable / 64];
+            if (prior.generation == (solver.selection.generation | degree_upper_bound) and
+                prior.cardinality > 1 and @as(u128, cardinality) * prior.degree ==
+                @as(u128, prior.cardinality) * degree)
+            {
+                // Ascending traversal found the first candidate meeting the bound.
+                solver.selection.block_remaining = 0;
+            }
         }
     } else {
         compareWeightedDegree(solver, variable, cardinality, degree);

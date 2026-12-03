@@ -221,7 +221,13 @@ pub const Solver = struct {
             }
             if (self.memory.wdeg_blocks.len != 0) {
                 const block = &self.memory.wdeg_blocks[variable / 64];
-                if (cardinality != 1 or block.variable == variable) block.generation = 0;
+                if (cardinality != 1) {
+                    // A shrinking candidate may now beat the previous block winner;
+                    // zero could also indicate an empty domain that must be detected.
+                    block.generation = 0;
+                } else if (block.variable == variable) {
+                    block.invalidateWinner();
+                }
             }
         }
         if ((previous == 1) != (cardinality == 1)) {
