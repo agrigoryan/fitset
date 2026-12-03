@@ -96,63 +96,58 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
+    const state = &solver.propagation;
+    const policy = if (enabled) solver.options.propagation else .ac3;
+    const counter_arc = if (policy == .ac4 and state.ready) &solver.memory.propagation.arcs[solver.active] else null;
+    const current = if (counter_arc) |arc| arc.generation == state.generation else false;
+    // A cold singleton target cannot shrink without failing. Undo invalidates
+    // snapshots before any target grows, so skip counter or residue setup here.
+    if (cardinality == 1 and !current) {
+        beginSingleton(solver);
+        return;
+    }
     if (cardinality > 1 and solver.x != solver.y) {
         const target = solver.model.variables.items[solver.y];
-        const source = solver.model.variables.items[solver.x];
-        const ac4 = enabled and solver.options.propagation == .ac4;
-        if (target.words == 1 and solver.memory.cardinalities[solver.x] == 1 and
-            (!ac4 or !solver.propagation.ready or
-                solver.memory.propagation.arcs[solver.active].generation != solver.propagation.generation))
-        {
-            const witness = solver.memory.assignment[solver.x];
-            if (witness != std.math.maxInt(u32)) {
-                solver.value = witness;
-                solver.phase = .arc_single_source;
-                return;
+        if (target.words == 1) {
+            const source_card = solver.memory.cardinalities[solver.x];
+            if (source_card == 1 and !current) {
+                const witness = solver.memory.assignment[solver.x];
+                if (witness != std.math.maxInt(u32)) {
+                    solver.value = witness;
+                    solver.phase = .arc_single_source;
+                    return;
+                }
             }
-        }
-        if (target.words == 1 and source.words == 1) {
             // Ordinary revision visits at least one support row per live source
             // value. For a cold AC4 arc, bypass a counter build only when the
             // inverse side clearly has fewer live rows (or the target is a pair).
-            const use_inverse = cardinality == 2 or blk: {
-                const source_card = solver.memory.cardinalities[solver.x];
-                break :blk if (ac4)
-                    cardinality <= source_card / 2 and (!solver.propagation.ready or
-                        solver.memory.propagation.arcs[solver.active].generation != solver.propagation.generation)
-                else
-                    cardinality <= source_card;
-            };
+            const use_inverse = cardinality == 2 or if (policy == .ac4)
+                !current and cardinality <= source_card / 2
+            else
+                cardinality <= source_card;
             if (use_inverse) {
-                // A pair can only shrink to a singleton; undo invalidates
-                // any counters before a target expands again.
-                if (ac4 and cardinality == 2 and solver.propagation.ready) solver.memory.propagation.arcs[solver.active].generation = 0;
-                solver.propagation.inverse_values = solver.memory.domains[target.offset];
-                solver.propagation.inverse_supported = 0;
-                solver.propagation.inverse_offset = source.offset;
-                solver.propagation.inverse_rows = if (solver.active % 2 == 0) rows.reverse else rows.forward;
-                solver.phase = .arc_inverse_union;
-                return;
+                const source = solver.model.variables.items[solver.x];
+                if (source.words == 1) {
+                    // A pair cannot grow within this generation, so retire its counters.
+                    if (cardinality == 2) {
+                        if (counter_arc) |arc| arc.generation = 0;
+                    }
+                    state.inverse_values = solver.memory.domains[target.offset];
+                    state.inverse_supported = 0;
+                    state.inverse_offset = source.offset;
+                    state.inverse_rows = if (solver.active % 2 == 0) rows.reverse else rows.forward;
+                    solver.phase = .arc_inverse_union;
+                    return;
+                }
             }
         }
     }
-    if (enabled and solver.options.propagation != .ac3 and !solver.propagation.ready) {
-        // Bounds and singleton rows may solve the model without counter or residue metadata.
-        if (cardinality == 1) beginSingleton(solver) else solver.phase = .init_propagation;
-        return;
-    }
-    if (enabled and solver.options.propagation == .ac4) {
-        const arc = &solver.memory.propagation.arcs[solver.active];
-        const current = arc.generation == solver.propagation.generation;
-        // A cold singleton arc needs no counters: its target cannot shrink again
-        // without failing, and undo invalidates counters before the target grows.
-        if (cardinality == 1 and !current) {
-            beginSingleton(solver);
-            return;
-        }
+    if (policy != .ac3 and !state.ready) {
+        solver.phase = .init_propagation;
+    } else if (counter_arc) |arc| {
         const source = &solver.model.variables.items[solver.x];
         const forward = solver.active % 2 == 0;
-        solver.propagation.ac4 = .{
+        state.ac4 = .{
             .arc = arc,
             .source = source,
             .target = &solver.model.variables.items[solver.y],
@@ -161,11 +156,9 @@ pub fn beginArc(solver: anytype, relation: u32) void {
             .reverse = if (forward) rows.reverse else rows.forward,
         };
         solver.phase = if (current) .ac4_diff else .ac4_snapshot;
-    } else if (cardinality == 1) {
-        beginSingleton(solver);
     } else {
-        solver.propagation.trust_residues = enabled and solver.options.propagation == .cached and
-            solver.memory.propagation.arcs[solver.active].generation == solver.propagation.generation;
+        state.trust_residues = policy == .cached and
+            solver.memory.propagation.arcs[solver.active].generation == state.generation;
         solver.phase = .arc_value;
     }
 }
