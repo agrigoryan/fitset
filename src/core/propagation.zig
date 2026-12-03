@@ -100,13 +100,12 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         if (target.words == 1 and source.words == 1) {
             const ac4 = enabled and solver.options.propagation == .ac4;
             // For ordinary revision, one row per target is cheaper than scanning
-            // at least as many source values. Keep AC4 counters except for cold pairs.
-            const use_inverse = if (ac4)
-                cardinality == 2 and (!solver.propagation.ready or
-                    solver.memory.propagation.arcs[solver.active].generation != solver.propagation.generation)
-            else
-                cardinality == 2 or cardinality <= solver.memory.cardinalities[solver.x];
+            // at least as many source values. For AC4, switch only at two values.
+            const use_inverse = cardinality == 2 or (!ac4 and cardinality <= solver.memory.cardinalities[solver.x]);
             if (use_inverse) {
+                // Subsequent shrinks can use the singleton or pair path again.
+                // Undo already invalidates any counters before a target expands.
+                if (ac4 and solver.propagation.ready) solver.memory.propagation.arcs[solver.active].generation = 0;
                 solver.propagation.inverse_values = solver.memory.domains[target.offset];
                 solver.propagation.inverse_supported = 0;
                 solver.phase = .arc_inverse_union;

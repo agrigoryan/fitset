@@ -299,6 +299,43 @@ test "sparse revision skips empty words without crossing a word per tick" {
     }
 }
 
+test "AC4 retires current counters when a one-word target shrinks to two values" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(5, null);
+    _ = try builder.addVariable(0, &.{ 0, 1, 2, 3 });
+    _ = try builder.addVariable(0, &.{ 0, 1, 2, 3 });
+    _ = try builder.addVariable(0, &.{ 0, 1 });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 2, 2 }, .{ 3, 3 } });
+    try builder.addBinary(0, 1, 0);
+    try builder.addBinary(1, 2, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .mode = .propagate, .propagation = .ac4 };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    var current = false;
+    var retired = false;
+    while (solver.state == .running) {
+        try std.testing.expect(solver.work < 1000000);
+        if (solver.active == 0 and solver.phase == .ac4_prune) {
+            try std.testing.expectEqual(solver.propagation.generation, solver.memory.propagation.arcs[0].generation);
+            current = true;
+        }
+        if (solver.active == 0 and solver.phase == .arc_inverse_union) {
+            try std.testing.expect(current);
+            try std.testing.expectEqual(@as(u64, 0), solver.memory.propagation.arcs[0].generation);
+            retired = true;
+        }
+        _ = solver.step(1);
+    }
+    try std.testing.expect(retired);
+    try std.testing.expectEqual(.stable, solver.state);
+    try std.testing.expectEqualSlices(u64, &.{ 3, 3, 3 }, solver.memory.domains);
+}
+
 test "AC4 only rebuilds counters of live values in a sparse multiword arc" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
