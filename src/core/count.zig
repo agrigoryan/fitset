@@ -9,6 +9,7 @@ pub const Cache = struct {
     // Count propagation and weighted-degree selection may initialize independently.
     unassigned_epoch: u32 = 0,
     unassigned: u32 = 0,
+    unassigned_xor: u32 = 0,
     dirty_first: u32 = std.math.maxInt(u32),
     dirty_end: u32 = 0,
 };
@@ -21,15 +22,20 @@ pub const ScopeWord = struct {
 /// Return whether this incidence can change a quota. Pure domains stay pure until undo.
 pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
     const index = task - solver.model.binaries.items.len * 2;
+    const count = solver.model.counts.items[index];
     const entry = &solver.memory.count_cache[index];
     if (solver.selection.became_singleton and entry.unassigned_epoch == solver.selection.generation) {
         entry.unassigned -= 1;
+        entry.unassigned_xor ^= count.scope[position];
+        if (entry.unassigned == 1) {
+            // The constraint just stopped contributing degree to its last candidate.
+            @import("selection.zig").invalidateDegree(solver, entry.unassigned_xor);
+        }
     }
     if (solver.resume_phase == .count_apply and solver.active == task) return false;
     const cached = entry.*;
     if (cached.generation != solver.propagation.generation) return true;
     if (cached.min == cached.max) return false;
-    const count = solver.model.counts.items[index];
     const word = position / 64;
     const slot = &solver.memory.count_masks[count.cache_offset + word];
     const bit = model.mask(position);
@@ -65,6 +71,7 @@ pub fn begin(solver: anytype, index: usize) void {
     solver.count_min = if (reuse) cached.min else 0;
     solver.count_max = if (reuse) cached.max else 0;
     solver.selection.unassigned = 0;
+    solver.selection.unassigned_xor = 0;
     solver.phase = if (reuse) .count_dirty else .count_scan;
 }
 
@@ -128,6 +135,7 @@ fn finishScan(solver: anytype, count: model.Count, index: usize) void {
     {
         entry.unassigned_epoch = solver.selection.generation;
         entry.unassigned = solver.selection.unassigned;
+        entry.unassigned_xor = solver.selection.unassigned_xor;
     }
     // At the upper bound, remove optional members; at the lower bound, require them.
     if (solver.count_min != solver.count_max and
@@ -166,8 +174,10 @@ pub inline fn tick(solver: anytype, comptime phase: Phase) void {
                 },
                 .outside => {},
             }
-            if (solver.options.variable_order == .dom_wdeg and solver.memory.cardinalities[count.scope[position]] > 1) {
+            const variable_id = count.scope[position];
+            if (solver.options.variable_order == .dom_wdeg and solver.memory.cardinalities[variable_id] > 1) {
                 solver.selection.unassigned += 1;
+                solver.selection.unassigned_xor ^= variable_id;
             }
             solver.count_index += 1;
             _ = checkBounds(solver, count, count.scope.len - solver.count_index);

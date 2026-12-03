@@ -60,8 +60,8 @@ of their source universe sizes, and W the sum of their target domain word counts
 S u32 residues and A metadata records. AC-4 adds S u32 counters, W u64 snapshots and A metadata
 records. Metadata stores two native-size offsets and a u64 generation; alignment is platform
 dependent. Every solver reserves a u64 bitset word per group of up to 64 variables to track
-non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and eight binary-degree
-cache bytes per variable (omitted on count-only models). On models spanning multiple groups,
+non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and eight degree-cache
+bytes per variable. On models spanning multiple groups,
 deterministic variable selection caches one winner per group: two u32 fields for MRV, or three
 u32 fields and a u64 for dom/wdeg without count constraints. Hints add one u32 per variable.
 Last-conflict uses constant-size state. For count propagation, workspace includes a bounds

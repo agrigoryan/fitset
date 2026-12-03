@@ -304,11 +304,17 @@ test "weighted count activity changes even when quota membership remains pure" {
     const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
     defer std.testing.allocator.free(bytes);
     const solver = try Solver.init(bytes, &compiled, options);
+    while (solver.state == .running and solver.phase != .select) _ = solver.step(1);
+    try std.testing.expectEqual(.select, solver.phase);
+    solver.memory.constraint_weights[0] = 3;
     for ([_]u32{ 3, 2, 1 }) |remaining| {
         try untilDecision(solver);
         const cache = solver.memory.count_cache[0];
         try std.testing.expectEqual(solver.selection.generation, cache.unassigned_epoch);
         try std.testing.expectEqual(remaining, cache.unassigned);
+        const degree = solver.memory.degrees[solver.best_variable];
+        try std.testing.expectEqual(solver.selection.generation, degree.generation);
+        try std.testing.expectEqual(@as(u32, if (remaining > 1) 3 else 0), degree.value);
         try std.testing.expectEqual(@as(u32, 3), cache.min);
         try std.testing.expectEqual(@as(u32, 3), cache.max);
         _ = solver.step(1);

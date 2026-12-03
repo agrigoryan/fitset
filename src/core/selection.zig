@@ -70,9 +70,9 @@ pub const State = struct {
     best_degree: u64 = 1,
     degree: u64 = 0,
     incidence: usize = 0,
-    binary_degree_ready: bool = false,
     scope_index: usize = 0,
     unassigned: u32 = 0,
+    unassigned_xor: u32 = 0,
     block: MrvBlock = .{},
     block_remaining: u64 = 0,
     wdeg_block: WdegBlock = .{},
@@ -144,6 +144,10 @@ fn scoreMrv(solver: anytype, cardinality: u32, variable: u32) void {
 pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[task / 2];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
+    invalidateDegree(solver, neighbor);
+}
+
+pub fn invalidateDegree(solver: anytype, neighbor: u32) void {
     // Until undo, an invalidated degree is still an upper bound on the live degree.
     solver.memory.degrees[neighbor].generation |= degree_upper_bound;
     if (solver.memory.wdeg_blocks.len != 0) {
@@ -190,19 +194,11 @@ fn scoreWeightedDegree(solver: anytype) void {
 }
 
 fn beginDegree(solver: anytype, variable: usize) void {
-    solver.selection.binary_degree_ready = false;
     if (solver.memory.degrees.len != 0) {
         const cached = solver.memory.degrees[variable];
         if (cached.generation == solver.selection.generation) {
             solver.selection.degree = cached.value;
-            const starts = solver.model.count_starts;
-            if (starts.len != 0 and starts[variable] != solver.model.offsets[variable + 1]) {
-                solver.selection.binary_degree_ready = true;
-                solver.selection.incidence = starts[variable];
-                solver.phase = .select_degree;
-            } else {
-                scoreWeightedDegree(solver);
-            }
+            scoreWeightedDegree(solver);
             return;
         }
         if (solver.memory.wdeg_blocks.len != 0 and
@@ -223,16 +219,14 @@ fn beginDegree(solver: anytype, variable: usize) void {
     solver.phase = .select_degree;
 }
 
-fn cacheBinaryDegree(solver: anytype) void {
-    // Cache only the accumulated binary contributions, never count weights.
-    if (solver.memory.degrees.len != 0 and !solver.selection.binary_degree_ready) {
-        solver.selection.binary_degree_ready = true;
-        if (solver.selection.generation != disabled_generation and solver.selection.degree <= std.math.maxInt(u32)) {
-            solver.memory.degrees[solver.cursor - 1] = .{
-                .generation = solver.selection.generation,
-                .value = @intCast(solver.selection.degree),
-            };
-        }
+fn cacheDegree(solver: anytype) void {
+    if (solver.memory.degrees.len != 0 and solver.selection.generation != disabled_generation and
+        solver.selection.degree <= std.math.maxInt(u32))
+    {
+        solver.memory.degrees[solver.cursor - 1] = .{
+            .generation = solver.selection.generation,
+            .value = @intCast(solver.selection.degree),
+        };
     }
 }
 
@@ -417,7 +411,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
-                cacheBinaryDegree(solver);
+                cacheDegree(solver);
                 solver.phase = if (solver.memory.wdeg_blocks.len == 0) .select else .select_wdeg_candidate;
                 scoreWeightedDegree(solver);
                 return;
@@ -433,7 +427,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.selection.degree += solver.memory.constraint_weights[task / 2];
                 }
             } else {
-                cacheBinaryDegree(solver);
                 const index = task - binaries * 2;
                 const cached = solver.memory.count_cache[index];
                 if (cached.unassigned_epoch == solver.selection.generation) {
@@ -442,6 +435,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 } else {
                     solver.selection.scope_index = 0;
                     solver.selection.unassigned = 0;
+                    solver.selection.unassigned_xor = 0;
                     solver.phase = .select_scope;
                 }
             }
@@ -454,13 +448,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 (solver.selection.generation != disabled_generation or solver.selection.unassigned < 2))
             {
                 const variable = count.scope[solver.selection.scope_index];
-                if (solver.memory.cardinalities[variable] > 1) solver.selection.unassigned += 1;
+                if (solver.memory.cardinalities[variable] > 1) {
+                    solver.selection.unassigned += 1;
+                    solver.selection.unassigned_xor ^= variable;
+                }
                 solver.selection.scope_index += 1;
             } else {
                 if (solver.selection.generation != disabled_generation) {
                     const cache = &solver.memory.count_cache[task - binaries * 2];
                     cache.unassigned_epoch = solver.selection.generation;
                     cache.unassigned = solver.selection.unassigned;
+                    cache.unassigned_xor = solver.selection.unassigned_xor;
                 }
                 if (solver.selection.unassigned >= 2) solver.selection.degree += solver.memory.constraint_weights[task - binaries];
                 solver.selection.incidence += 1;
