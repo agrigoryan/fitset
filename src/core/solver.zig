@@ -385,14 +385,24 @@ pub const Solver = struct {
                 }
             },
             .seed_queue => {
-                // All tasks are queued unconditionally at the root, overwriting stale flags.
                 if (self.cursor < compiled.tasks()) {
-                    self.memory.queue[self.cursor] = @intCast(self.cursor);
-                    self.memory.queued[self.cursor] = 1;
+                    const task = self.cursor;
                     self.cursor += 1;
+                    if (task < compiled.binaries.items.len * 2) {
+                        const binary = compiled.binaries.items[task / 2];
+                        const target = if (task % 2 == 0) binary.y else binary.x;
+                        const relation = compiled.relations.items[binary.relation];
+                        const excluded = @import("propagation.zig").excludedBound(relation, task);
+                        if (self.memory.cardinalities[target] > excluded) {
+                            self.memory.queued[task] = 0;
+                            return;
+                        }
+                    }
+                    // Root seeding overwrites every flag, regardless of prior runs.
+                    self.memory.queue[self.qlen] = @intCast(task);
+                    self.memory.queued[task] = 1;
+                    self.qlen += 1;
                 } else {
-                    self.qhead = 0;
-                    self.qlen = self.cursor;
                     self.phase = .next_task;
                 }
             },

@@ -66,9 +66,12 @@ deterministic variable selection caches one winner per group: two u32 fields for
 u32 fields and a u64 for dom/wdeg without count constraints. Hints add one u32 per variable.
 Last-conflict uses constant-size state. Solver header and padding are included in the query.
 
-AC-4 counters are rebuilt lazily after backtracking; no counter undo trail is reserved. Cached
-supports are checked against the current domain before reuse. Both reset safely and perform all
-scans incrementally inside `step`. Build with `-Dadvanced-propagation=false` to omit the advanced
+AC-4 counters and cached supports are populated lazily; no support undo trail is reserved.
+Cached supports are checked against the current domain before reuse. A domain expansion retires
+the current generation before restored values can use either cache. Every policy can skip binary
+revision if the target cardinality alone guarantees a support. If a singleton target does not
+already have current AC-4 counters, its inverse relation row gives the support mask. All scans
+are incremental inside `step`. Build with `-Dadvanced-propagation=false` to omit the advanced
 engines; their flags then return `UNSUPPORTED_FEATURE`. Capability bits
 `FITSET_CAP_CACHED_SUPPORTS` and `FITSET_CAP_AC4` advertise their availability. Default builds
 include them, but the default runtime policy remains AC-3.

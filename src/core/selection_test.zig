@@ -241,6 +241,56 @@ test "an unchanged decision word does not reschedule incidence" {
     try std.testing.expectEqual(solver.memory.assignment[0], solver.memory.assignment[1]);
 }
 
+test "cached and linear variable scans choose the same search branches across undo" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..139) |_| _ = try builder.addVariable(0, null);
+    const different = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 } });
+    // Two-color paths solve, but a triangle spanning blocks forces both branches to fail.
+    for (1..64) |i| {
+        if (i % 7 != 0) try builder.addBinary(@intCast(i - 1), @intCast(i), different);
+    }
+    try builder.addBinary(63, 64, different);
+    try builder.addBinary(64, 138, different);
+    try builder.addBinary(138, 63, different);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+
+    for ([_]Options{ .{}, .{ .variable_order = .dom_wdeg } }) |options| {
+        const size = try Solver.size(&compiled, options);
+        const cached_bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", size);
+        defer std.testing.allocator.free(cached_bytes);
+        const linear_bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", size);
+        defer std.testing.allocator.free(linear_bytes);
+        const cached = try Solver.init(cached_bytes, &compiled, options);
+        const linear = try Solver.init(linear_bytes, &compiled, options);
+        linear.memory.mrv_blocks.len = 0;
+        linear.memory.wdeg_blocks.len = 0;
+        for ([_]u64{ 0, 42, 3099 }) |seed| {
+            try cached.reset(&.{}, seed);
+            try linear.reset(&.{}, seed);
+            while (cached.state == .running and linear.state == .running) {
+                for ([_]*Solver{ cached, linear }) |solver| {
+                    while (solver.state == .running and solver.phase != .decision) {
+                        _ = solver.step(1);
+                    }
+                }
+                try std.testing.expectEqual(linear.state, cached.state);
+                if (cached.state != .running) break;
+                try std.testing.expectEqual(linear.best_variable, cached.best_variable);
+                try std.testing.expectEqual(linear.value, cached.value);
+                try std.testing.expectEqual(linear.rng.state, cached.rng.state);
+                _ = cached.step(1);
+                _ = linear.step(1);
+            }
+            try std.testing.expectEqual(.unsat, cached.state);
+            try std.testing.expectEqual(linear.failures, cached.failures);
+            try std.testing.expect(cached.failures > 0);
+        }
+    }
+}
+
 test "failed hints remain advisory and failures update persistent history" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

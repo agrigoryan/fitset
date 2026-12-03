@@ -77,12 +77,15 @@ fn prepared(solver: anytype) void {
         .restrict_start;
 }
 
+pub fn excludedBound(rows: model.Relation, task: usize) u32 {
+    return if (task % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
+}
+
 pub fn beginArc(solver: anytype, relation: u32) void {
     // A target too large to fit in any row's excluded set supports every value.
     const rows = solver.model.relations.items[relation];
-    const excluded = if (solver.active % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
     const cardinality = solver.memory.cardinalities[solver.y];
-    if (cardinality > excluded) return;
+    if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
     if (enabled and solver.options.propagation == .ac4) {
