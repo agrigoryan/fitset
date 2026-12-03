@@ -76,7 +76,13 @@ fn prepared(solver: anytype) void {
         .restrict_start;
 }
 
-pub fn beginArc(solver: anytype) void {
+pub fn beginArc(solver: anytype, relation: u32) void {
+    // Every source value is supported by any live target of a universal relation.
+    if (solver.model.relations.items[relation].universal and
+        solver.memory.cardinalities[solver.y] != 0)
+    {
+        return;
+    }
     solver.value = 0;
     solver.word = 0;
     if (enabled and solver.options.propagation == .ac4) {

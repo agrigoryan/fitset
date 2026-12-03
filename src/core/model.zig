@@ -26,6 +26,7 @@ pub const Relation = struct {
     y: u32,
     forward: []u64,
     reverse: []u64,
+    universal: bool = false,
 };
 
 pub const Binary = struct {
@@ -235,11 +236,24 @@ pub const Model = struct {
             forward[@as(usize, pair[0]) * words(y_size) + pair[1] / 64] |= mask(pair[1]);
             reverse[@as(usize, pair[1]) * words(x_size) + pair[0] / 64] |= mask(pair[0]);
         }
+        // Pair lists may contain duplicates, so verify that every valid bit is set.
+        const stride = words(y_size);
+        const remainder: u6 = @truncate(y_size);
+        const last_mask = if (remainder == 0) std.math.maxInt(u64) else (@as(u64, 1) << remainder) - 1;
+        var universal = @as(u64, pairs.len) >= @as(u64, x_size) * y_size;
+        if (universal) for (forward, 0..) |bits, index| {
+            const expected = if (index % stride == stride - 1) last_mask else std.math.maxInt(u64);
+            if (bits != expected) {
+                universal = false;
+                break;
+            }
+        };
         try self.relations.append(self.allocator, .{
             .x = x,
             .y = y,
             .forward = forward,
             .reverse = reverse,
+            .universal = universal,
         });
         return @intCast(self.relations.items.len - 1);
     }
@@ -333,6 +347,7 @@ pub const Model = struct {
                 .y = relation.y,
                 .forward = forward,
                 .reverse = reverse,
+                .universal = relation.universal,
             });
         }
         try compiled.binaries.appendSlice(allocator, self.binaries.items);

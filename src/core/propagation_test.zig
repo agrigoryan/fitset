@@ -88,6 +88,39 @@ test "multiword rectangular fixed points agree across propagation policies" {
     }
 }
 
+test "universal relations skip revision only when the target has a live value" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    _ = try builder.addUniverse(65, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addVariable(1, &.{64});
+    var pairs: [130][2]u32 = undefined;
+    for (&pairs, 0..) |*pair, i| pair.* = .{ @intCast(i / 65), @intCast(i % 65) };
+    const universal = try builder.addRelation(0, 1, &pairs);
+    pairs[0] = pairs[1];
+    const duplicate = try builder.addRelation(0, 1, &pairs);
+    try builder.addBinary(0, 1, universal);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    try std.testing.expect(compiled.relations.items[universal].universal);
+    try std.testing.expect(!compiled.relations.items[duplicate].universal);
+    for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
+        if (!@import("config").advanced_propagation and policy != .ac3) continue;
+        const options = Options{ .mode = .propagate, .propagation = policy, .restriction_capacity = 1 };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try finish(solver, 1);
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expectEqual(@as(u64, 0), solver.propagation.support_checks);
+        try solver.reset(&.{.{ .variable = 1, .values = &.{} }}, 42);
+        try finish(solver, 7);
+        try std.testing.expectEqual(.unsat, solver.state);
+        try std.testing.expect(solver.propagation.support_checks > 0);
+    }
+}
+
 test "sparse revision skips empty words without crossing a word per tick" {
     for ([_]u32{ 2, 8, 64, 65, 130, 193 }) |size| {
         var builder = Model.init(std.testing.allocator);

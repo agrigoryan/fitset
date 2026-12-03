@@ -393,7 +393,7 @@ pub const Solver = struct {
                 const binary = compiled.binaries.items[self.active / 2];
                 self.x = if (self.active % 2 == 0) binary.x else binary.y;
                 self.y = if (self.active % 2 == 0) binary.y else binary.x;
-                @import("propagation.zig").beginArc(self);
+                @import("propagation.zig").beginArc(self, binary.relation);
             },
             .schedule => {
                 if (self.cursor < self.schedule_end) {
