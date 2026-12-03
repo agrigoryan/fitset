@@ -99,8 +99,16 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > 1 and solver.x != solver.y) {
         const target = solver.model.variables.items[solver.y];
         const source = solver.model.variables.items[solver.x];
+        const ac4 = enabled and solver.options.propagation == .ac4;
+        if (target.words == 1 and !ac4 and solver.memory.cardinalities[solver.x] == 1) {
+            const witness = solver.memory.assignment[solver.x];
+            if (witness != std.math.maxInt(u32)) {
+                solver.value = witness;
+                solver.phase = .arc_single_source;
+                return;
+            }
+        }
         if (target.words == 1 and source.words == 1) {
-            const ac4 = enabled and solver.options.propagation == .ac4;
             // Ordinary revision visits at least one support row per live source
             // value. For a cold AC4 arc, bypass a counter build only when the
             // inverse side clearly has fewer live rows (or the target is a pair).
@@ -227,6 +235,22 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.phase = next;
             } else if (solver.change(solver.x, word_index, old, bits)) {
                 solver.schedule(solver.x, next);
+            }
+        },
+        .arc_single_source => {
+            const target = solver.model.variables.items[solver.y];
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
+            const bits = solver.memory.domains[target.offset];
+            solver.propagation.support_checks +%= 1;
+            if (rows[solver.value] & bits != 0) {
+                solver.phase = .next_task;
+            } else {
+                // The only target word was exhausted; the next tick deletes
+                // the unsupported source value through the ordinary path.
+                solver.word = 1;
+                solver.phase = .arc_support;
             }
         },
         .arc_inverse_union => {
