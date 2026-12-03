@@ -108,7 +108,7 @@ pub const Storage = struct {
             ),
             .degrees = try workspace.take(
                 @import("selection.zig").Degree,
-                if (options.variable_order == .dom_wdeg and model.counts.items.len == 0)
+                if (options.variable_order == .dom_wdeg and (model.counts.items.len == 0 or model.binaries.items.len != 0))
                     model.variables.items.len
                 else
                     0,

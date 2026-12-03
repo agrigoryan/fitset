@@ -486,7 +486,7 @@ pub const Solver = struct {
                 if (self.cursor < self.schedule_end) {
                     const incidence = self.cursor;
                     const task = compiled.incidence[incidence];
-                    if (self.selection.invalidate_neighbors) {
+                    if (self.selection.invalidate_neighbors and task < compiled.binaries.items.len * 2) {
                         @import("selection.zig").invalidateNeighbor(self, task);
                     }
                     self.cursor += 1;

@@ -87,6 +87,7 @@ pub const Model = struct {
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
     count_positions: []u32 = &.{},
+    count_starts: []usize = &.{},
 
     pub fn init(allocator: Allocator) Model {
         return .{ .allocator = allocator };
@@ -112,6 +113,7 @@ pub const Model = struct {
         allocator.free(self.offsets);
         allocator.free(self.incidence);
         allocator.free(self.count_positions);
+        allocator.free(self.count_starts);
         self.* = undefined;
     }
 
@@ -133,6 +135,7 @@ pub const Model = struct {
         try addBytes(&total, self.offsets.len, @sizeOf(usize));
         try addBytes(&total, self.incidence.len, 4);
         try addBytes(&total, self.count_positions.len, 4);
+        try addBytes(&total, self.count_starts.len, @sizeOf(usize));
         for (self.universes.items) |universe| try addBytes(&total, universe.weights.len, 4);
         for (self.relations.items) |relation| {
             try addBytes(&total, relation.forward.len, 8);
@@ -442,6 +445,9 @@ pub const Model = struct {
             cursor[binary.y] += 1;
             self.incidence[cursor[binary.x]] = @intCast(index * 2 + 1);
             cursor[binary.x] += 1;
+        }
+        if (self.count_scope_words != 0 and self.binaries.items.len != 0) {
+            self.count_starts = try self.allocator.dupe(usize, cursor[0..self.variables.items.len]);
         }
         for (self.counts.items, 0..) |count, index| {
             for (count.scope, 0..) |variable, position| {

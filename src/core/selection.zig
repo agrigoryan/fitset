@@ -70,6 +70,7 @@ pub const State = struct {
     best_degree: u64 = 1,
     degree: u64 = 0,
     incidence: usize = 0,
+    binary_degree_ready: bool = false,
     scope_index: usize = 0,
     unassigned: u32 = 0,
     block: MrvBlock = .{},
@@ -189,11 +190,19 @@ fn scoreWeightedDegree(solver: anytype) void {
 }
 
 fn beginDegree(solver: anytype, variable: usize) void {
+    solver.selection.binary_degree_ready = false;
     if (solver.memory.degrees.len != 0) {
         const cached = solver.memory.degrees[variable];
         if (cached.generation == solver.selection.generation) {
             solver.selection.degree = cached.value;
-            scoreWeightedDegree(solver);
+            const starts = solver.model.count_starts;
+            if (starts.len != 0 and starts[variable] != solver.model.offsets[variable + 1]) {
+                solver.selection.binary_degree_ready = true;
+                solver.selection.incidence = starts[variable];
+                solver.phase = .select_degree;
+            } else {
+                scoreWeightedDegree(solver);
+            }
             return;
         }
         if (solver.memory.wdeg_blocks.len != 0 and
@@ -212,6 +221,19 @@ fn beginDegree(solver: anytype, variable: usize) void {
     solver.selection.degree = 0;
     solver.selection.incidence = solver.model.offsets[variable];
     solver.phase = .select_degree;
+}
+
+fn cacheBinaryDegree(solver: anytype) void {
+    // Cache only the accumulated binary contributions, never count weights.
+    if (solver.memory.degrees.len != 0 and !solver.selection.binary_degree_ready) {
+        solver.selection.binary_degree_ready = true;
+        if (solver.selection.generation != disabled_generation and solver.selection.degree <= std.math.maxInt(u32)) {
+            solver.memory.degrees[solver.cursor - 1] = .{
+                .generation = solver.selection.generation,
+                .value = @intCast(solver.selection.degree),
+            };
+        }
+    }
 }
 
 fn compareWeightedDegree(solver: anytype, variable: u32, cardinality: u32, degree: u64) void {
@@ -395,16 +417,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
-                // The cache is compact; score exactly without caching on overflow.
-                if (solver.memory.degrees.len != 0 and
-                    solver.selection.generation != disabled_generation and
-                    solver.selection.degree <= std.math.maxInt(u32))
-                {
-                    solver.memory.degrees[solver.cursor - 1] = .{
-                        .generation = solver.selection.generation,
-                        .value = @intCast(solver.selection.degree),
-                    };
-                }
+                cacheBinaryDegree(solver);
                 solver.phase = if (solver.memory.wdeg_blocks.len == 0) .select else .select_wdeg_candidate;
                 scoreWeightedDegree(solver);
                 return;
@@ -420,6 +433,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.selection.degree += solver.memory.constraint_weights[task / 2];
                 }
             } else {
+                cacheBinaryDegree(solver);
                 const index = task - binaries * 2;
                 const cached = solver.memory.count_cache[index];
                 if (cached.unassigned_epoch == solver.selection.generation) {
