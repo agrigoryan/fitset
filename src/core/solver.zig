@@ -75,7 +75,7 @@ pub const Solver = struct {
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
-    count_mutations: u64 = 0,
+    count_mutations: u32 = 0,
     count_input_len: usize = 0,
     count_candidates_len: usize = 0,
     count_reuses_bounds: bool = false,
@@ -220,8 +220,8 @@ pub const Solver = struct {
         self.memory.cardinalities[variable] = cardinality;
         if (previous != cardinality) {
             if (self.memory.count_domain_stamps.len != 0) {
-                // At most one mutation is recorded per tick, bounded by total work.
-                self.count_mutations += 1;
+                // Saturated variables keep reclassifying until the solver is reset.
+                self.count_mutations +|= 1;
                 self.memory.count_domain_stamps[variable] = self.count_mutations;
             }
             if (self.memory.mrv_blocks.len != 0) {

@@ -121,6 +121,12 @@ test "backtrack invalidates a settled quota before revisiting its restored scope
     try std.testing.expectEqual(@as(u32, 0), solver.memory.count_cache[0].mixed);
     try std.testing.expectEqual(State.solved, solver.state);
     try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
+    try solver.reset(&.{}, 42);
+    solver.count_mutations = std.math.maxInt(u32) - 1;
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(std.math.maxInt(u32), solver.count_mutations);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
 }
 
 test "count fixed point does not requeue unchanged singleton domains" {

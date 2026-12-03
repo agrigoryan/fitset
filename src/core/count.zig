@@ -1,8 +1,11 @@
+const std = @import("std");
 const model = @import("model.zig");
+
+pub const saturated_stamp = std.math.maxInt(u32);
 
 pub const Candidate = struct {
     variable: u32,
-    stamp: u64,
+    stamp: u32,
 };
 
 pub const Cache = struct {
@@ -73,7 +76,9 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             else
                 count.scope[solver.count_index];
             const stamp = solver.memory.count_domain_stamps[variable_id];
-            if (solver.count_reuses_bounds and candidates[solver.count_index].stamp == stamp) {
+            if (solver.count_reuses_bounds and stamp != saturated_stamp and
+                candidates[solver.count_index].stamp == stamp)
+            {
                 candidates[solver.count_candidates_len] = .{ .variable = variable_id, .stamp = stamp };
                 solver.count_candidates_len += 1;
                 solver.count_index += 1;

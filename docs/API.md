@@ -64,9 +64,10 @@ non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and, fo
 count constraints, eight cache bytes per variable. On models spanning multiple groups,
 deterministic variable selection caches one winner per group: two u32 fields for MRV, or three
 u32 fields and a u64 for dom/wdeg without count constraints. Hints add one u32 per variable.
-Last-conflict uses constant-size state. Count propagation reserves one u32 per scoped membership
-and one generation/bounds record per count constraint. A cached scope retains only still-mixed
-members until undo invalidates the record. Solver header and padding are included in the query.
+Last-conflict uses constant-size state. For count propagation, workspace includes two u32s per
+scoped membership, one mutation stamp per variable if any scope is nonempty, and one
+bounds record per count constraint. A cached scope retains only still-mixed members until undo
+invalidates the record. Solver header and padding are included in the query.
 
 AC-4 counters and cached supports are populated lazily; no support undo trail is reserved.
 Cached supports are checked against the current domain before reuse. A domain expansion retires
