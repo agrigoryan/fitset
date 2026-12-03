@@ -51,7 +51,23 @@ pub fn failure(solver: anytype) void {
     solver.memory.constraint_weights[constraint] +|= 1;
 }
 
-fn score(solver: anytype) void {
+fn tie(solver: anytype) void {
+    solver.tie_count += 1;
+    if (solver.options.random_ties) solver.phase = .tie_draw;
+}
+
+fn scoreMrv(solver: anytype, cardinality: u32) void {
+    // best_card starts at maxInt(u32), a valid cardinality in its own right.
+    if (cardinality < solver.best_card or solver.tie_count == 0) {
+        solver.best_card = cardinality;
+        solver.best_variable = @intCast(solver.cursor - 1);
+        solver.tie_count = 1;
+    } else if (cardinality == solver.best_card) {
+        tie(solver);
+    }
+}
+
+fn scoreWeightedDegree(solver: anytype) void {
     const cardinality = solver.memory.cardinalities[solver.cursor - 1];
     const degree = @max(1, solver.selection.degree);
     // Products can exceed u64 even though each degree sum fits in u64.
@@ -63,8 +79,7 @@ fn score(solver: anytype) void {
         solver.best_variable = @intCast(solver.cursor - 1);
         solver.tie_count = 1;
     } else if (candidate == best) {
-        solver.tie_count += 1;
-        if (solver.options.random_ties) solver.phase = .tie_draw;
+        tie(solver);
     }
 }
 
@@ -128,16 +143,13 @@ pub fn tick(solver: anytype) void {
                 solver.selection.incidence = solver.model.offsets[solver.cursor - 1];
                 solver.phase = .select_degree;
             } else {
-                // Preserve the original MRV traversal and random draw sequence.
-                solver.selection.degree = 1;
-                solver.selection.best_degree = 1;
-                score(solver);
+                scoreMrv(solver, cardinality);
             }
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
                 solver.phase = .select;
-                score(solver);
+                scoreWeightedDegree(solver);
                 return;
             }
             const task = solver.model.incidence[solver.selection.incidence];
