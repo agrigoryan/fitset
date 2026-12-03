@@ -74,6 +74,8 @@ pub const State = struct {
     support_word: usize = 0,
     inverse_values: u64 = 0,
     inverse_supported: u64 = 0,
+    inverse_offset: usize = 0,
+    inverse_rows: []const u64 = &.{},
 
     // Each statistic increments at most once per work tick and resets with
     // work. The u64 work budget proves the unchecked increments do not wrap.
@@ -108,6 +110,8 @@ pub fn beginArc(solver: anytype, relation: u32) void {
                 if (ac4 and solver.propagation.ready) solver.memory.propagation.arcs[solver.active].generation = 0;
                 solver.propagation.inverse_values = solver.memory.domains[target.offset];
                 solver.propagation.inverse_supported = 0;
+                solver.propagation.inverse_offset = source.offset;
+                solver.propagation.inverse_rows = if (solver.active % 2 == 0) rows.reverse else rows.forward;
                 solver.phase = .arc_inverse_union;
                 return;
             }
@@ -218,25 +222,23 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
         },
         .arc_inverse_union => {
-            const source = solver.model.variables.items[solver.x];
-            const old = solver.memory.domains[source.offset];
+            const state = &solver.propagation;
+            const offset = state.inverse_offset;
+            const old = solver.memory.domains[offset];
             if (old == 0) {
                 solver.phase = .next_task;
                 return;
             }
-            const binary = solver.model.binaries.items[solver.active / 2];
-            const relation = solver.model.relations.items[binary.relation];
-            const rows = if (solver.active % 2 == 0) relation.reverse else relation.forward;
-            const pending = solver.propagation.inverse_values;
-            const bits = solver.propagation.inverse_supported | (old & rows[@ctz(pending)]);
-            solver.propagation.support_checks +%= 1;
+            const pending = state.inverse_values;
+            const bits = state.inverse_supported | (old & state.inverse_rows[@ctz(pending)]);
+            state.support_checks +%= 1;
             const remaining = pending & (pending - 1);
             if (bits == old) {
                 solver.phase = .next_task;
             } else if (remaining != 0) {
-                solver.propagation.inverse_values = remaining;
-                solver.propagation.inverse_supported = bits;
-            } else if (solver.change(solver.x, source.offset, old, bits)) {
+                state.inverse_values = remaining;
+                state.inverse_supported = bits;
+            } else if (solver.change(solver.x, offset, old, bits)) {
                 solver.schedule(solver.x, .next_task);
             }
         },
