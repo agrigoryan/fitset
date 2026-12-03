@@ -116,6 +116,7 @@ test "universal relations skip revision only when the target has a live value" {
         try finish(solver, 1);
         try std.testing.expectEqual(.stable, solver.state);
         try std.testing.expectEqual(@as(u64, 0), solver.propagation.support_checks);
+        try std.testing.expect(!solver.propagation.ready);
         try solver.reset(&.{.{ .variable = 1, .values = &.{} }}, 42);
         try finish(solver, 7);
         try std.testing.expectEqual(.unsat, solver.state);

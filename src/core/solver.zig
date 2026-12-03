@@ -384,9 +384,6 @@ pub const Solver = struct {
                 } else {
                     self.cursor = 0;
                     self.phase = .restrict_start;
-                    if (self.options.propagation != .ac3 and !self.propagation.ready) {
-                        self.phase = .init_propagation;
-                    }
                 }
             },
             .clear_queue => {

@@ -68,12 +68,6 @@ pub const State = struct {
     rebuilds: u64 = 0,
 };
 
-fn prepared(solver: anytype) void {
-    solver.propagation.ready = true;
-    solver.cursor = 0;
-    solver.phase = .restrict_start;
-}
-
 pub fn excludedBound(rows: model.Relation, task: usize) u32 {
     return if (task % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
 }
@@ -85,6 +79,11 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
+    if (enabled and solver.options.propagation != .ac3 and !solver.propagation.ready) {
+        // Bounds and singleton rows may solve the model without counter or residue metadata.
+        if (cardinality == 1) beginSingleton(solver) else solver.phase = .init_propagation;
+        return;
+    }
     if (enabled and solver.options.propagation == .ac4) {
         const arc = solver.memory.propagation.arcs[solver.active];
         if (arc.generation == solver.propagation.generation) {
@@ -131,7 +130,9 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 state.snapshot_offset += target.words;
                 state.arc_index += 1;
             } else {
-                prepared(solver);
+                state.ready = true;
+                const binary = solver.model.binaries.items[solver.active / 2];
+                beginArc(solver, binary.relation);
             }
         },
         .arc_singleton_find => {
