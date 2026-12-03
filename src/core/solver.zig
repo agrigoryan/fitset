@@ -162,8 +162,21 @@ pub const Solver = struct {
             self.options.work_limit;
         const budget = @min(quantum, limit -| self.work);
         var used: u64 = 0;
-        while (used < budget and self.state == .running) : (used += 1) {
-            self.tick();
+        if (@import("builtin").target.cpu.arch == .wasm32) {
+            // Keep the hot work counter in an i32 local. Wide public budgets
+            // are consumed in chunks without changing what constitutes a tick.
+            while (used < budget and self.state == .running) {
+                const chunk: u32 = @intCast(@min(budget - used, std.math.maxInt(u32)));
+                var left = chunk;
+                while (left != 0 and self.state == .running) : (left -= 1) {
+                    self.tick();
+                }
+                used += chunk - left;
+            }
+        } else {
+            while (used < budget and self.state == .running) : (used += 1) {
+                self.tick();
+            }
         }
         self.work += used;
         // Report the limit only if another tick was requested and the solver is still running.
