@@ -75,6 +75,7 @@ pub const Solver = struct {
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
+    count_mutations: u64 = 0,
     count_input_len: usize = 0,
     count_candidates_len: usize = 0,
     count_reuses_bounds: bool = false,
@@ -218,6 +219,11 @@ pub const Solver = struct {
         const previous = self.memory.cardinalities[variable];
         self.memory.cardinalities[variable] = cardinality;
         if (previous != cardinality) {
+            if (self.memory.count_domain_stamps.len != 0) {
+                // At most one mutation is recorded per tick, bounded by total work.
+                self.count_mutations += 1;
+                self.memory.count_domain_stamps[variable] = self.count_mutations;
+            }
             if (self.memory.mrv_blocks.len != 0) {
                 self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
             }
@@ -381,6 +387,7 @@ pub const Solver = struct {
                         if (self.memory.wdeg_blocks.len != 0) self.memory.wdeg_blocks[block] = .{};
                     }
                     if (self.cursor == variable.offset + variable.words) {
+                        if (self.memory.count_domain_stamps.len != 0) self.memory.count_domain_stamps[self.variable] = 0;
                         self.root_all_supported = self.root_all_supported and cardinality > variable.safe_above;
                         if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
                         if (self.memory.mrv_blocks.len != 0) {

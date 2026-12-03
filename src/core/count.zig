@@ -1,5 +1,10 @@
 const model = @import("model.zig");
 
+pub const Candidate = struct {
+    variable: u32,
+    stamp: u64,
+};
+
 pub const Cache = struct {
     generation: u64 = 0,
     min: u32 = 0,
@@ -63,8 +68,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 return;
             }
 
-            const input = if (solver.count_reuses_bounds) candidates else count.scope;
-            const variable_id = input[solver.count_index];
+            const variable_id = if (solver.count_reuses_bounds)
+                candidates[solver.count_index].variable
+            else
+                count.scope[solver.count_index];
+            const stamp = solver.memory.count_domain_stamps[variable_id];
+            if (solver.count_reuses_bounds and candidates[solver.count_index].stamp == stamp) {
+                candidates[solver.count_candidates_len] = .{ .variable = variable_id, .stamp = stamp };
+                solver.count_candidates_len += 1;
+                solver.count_index += 1;
+                return;
+            }
             const variable = solver.model.variables.items[variable_id];
             if (solver.memory.cardinalities[variable_id] == 0) {
                 solver.contradiction();
@@ -85,7 +99,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
                 if (solver.count_inside) {
                     if (solver.count_outside) {
-                        candidates[solver.count_candidates_len] = variable_id;
+                        candidates[solver.count_candidates_len] = .{ .variable = variable_id, .stamp = stamp };
                         solver.count_candidates_len += 1;
                     } else {
                         solver.count_min += 1;
@@ -113,7 +127,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 return;
             }
             // No other task modifies the scope during this scan; only mixed domains need pruning.
-            const variable_id = candidates[solver.count_index];
+            const variable_id = candidates[solver.count_index].variable;
             const variable = solver.model.variables.items[variable_id];
             if (solver.word == variable.words) {
                 solver.count_index += 1;
