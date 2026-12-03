@@ -155,7 +155,7 @@ test "directional support bounds skip dense arcs only above the exclusion bound"
         try std.testing.expect(solver.propagation.support_checks > 0);
         if (policy == .ac4) try std.testing.expectEqual(@as(u64, 1), solver.propagation.rebuilds);
         try solver.reset(&.{.{ .variable = 1, .values = &.{0} }}, 42);
-        if (policy == .ac3) {
+        if (policy != .ac4) {
             while (solver.state == .running and solver.phase != .arc_singleton_prune) {
                 _ = solver.step(1);
             }
@@ -232,12 +232,13 @@ test "support caches reuse validated supports and AC4 processes removals" {
     // One unsupported universe value makes the cardinality shortcut inconclusive.
     _ = try builder.addUniverse(131, null);
     var allowed: [130]u32 = undefined;
-    var pairs: [130][2]u32 = undefined;
-    for (&pairs, &allowed, 0..) |*pair, *value, index| {
-        value.* = @intCast(index);
-        pair.* = .{ value.*, value.* };
-    }
+    for (&allowed, 0..) |*value, index| value.* = @intCast(index);
     for (0..3) |_| _ = try builder.addVariable(0, &allowed);
+    var pairs: [260][2]u32 = undefined;
+    for (&pairs, 0..) |*pair, index| {
+        const source = index / 2;
+        pair.* = .{ @intCast(source), @intCast(source / 2 * 2 + index % 2) };
+    }
     _ = try builder.addRelation(0, 0, &pairs);
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(1, 2, 0);
@@ -252,7 +253,11 @@ test "support caches reuse validated supports and AC4 processes removals" {
         );
         defer std.testing.allocator.free(bytes);
         const solver = try Solver.init(bytes, &compiled, options);
-        try solver.setHints(&.{.{ .variable = 0, .value = 65 }});
+        try solver.setHints(&.{
+            .{ .variable = 0, .value = 65 },
+            .{ .variable = 1, .value = 65 },
+            .{ .variable = 2, .value = 65 },
+        });
         try finish(solver, 7);
         try std.testing.expectEqual(.solved, solver.state);
         try std.testing.expectEqualSlices(u32, &.{ 65, 65, 65 }, solver.memory.assignment);

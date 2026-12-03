@@ -84,7 +84,7 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excluded) return;
     solver.value = 0;
     solver.word = 0;
-    if (solver.options.propagation == .ac3 and cardinality == 1) {
+    if (solver.options.propagation != .ac4 and cardinality == 1) {
         solver.phase = .arc_singleton_find;
         return;
     }
