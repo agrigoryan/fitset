@@ -71,10 +71,7 @@ pub const State = struct {
 fn prepared(solver: anytype) void {
     solver.propagation.ready = true;
     solver.cursor = 0;
-    solver.phase = if (solver.memory.constraint_weights.len > 0 and !solver.selection.weights_ready)
-        .init_weights
-    else
-        .restrict_start;
+    solver.phase = .restrict_start;
 }
 
 pub fn excludedBound(rows: model.Relation, task: usize) u32 {

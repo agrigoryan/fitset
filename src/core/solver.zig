@@ -47,7 +47,6 @@ pub const Phase = enum {
     count_prune_scan,
     count_apply,
     validate_count,
-    init_weights,
     select_degree,
     select_scope,
     init_propagation,
@@ -307,7 +306,6 @@ pub const Solver = struct {
             .select_wdeg_block,
             .select_degree,
             .select_scope,
-            .init_weights,
             => |phase| {
                 @import("selection.zig").tick(self, phase);
             },
@@ -366,9 +364,6 @@ pub const Solver = struct {
                 } else {
                     self.cursor = 0;
                     self.phase = .restrict_start;
-                    if (self.memory.constraint_weights.len > 0 and !self.selection.weights_ready) {
-                        self.phase = .init_weights;
-                    }
                     if (self.options.propagation != .ac3 and !self.propagation.ready) {
                         self.phase = .init_propagation;
                     }
@@ -391,6 +386,9 @@ pub const Solver = struct {
                     const task = self.cursor;
                     self.cursor += 1;
                     if (task < compiled.binaries.items.len * 2) {
+                        if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready and task % 2 == 0) {
+                            self.memory.constraint_weights[task / 2] = 1;
+                        }
                         const binary = compiled.binaries.items[task / 2];
                         const target = if (task % 2 == 0) binary.y else binary.x;
                         const relation = compiled.relations.items[binary.relation];
@@ -399,12 +397,15 @@ pub const Solver = struct {
                             self.memory.queued[task] = 0;
                             return;
                         }
+                    } else if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
+                        self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
                     }
                     // Root seeding overwrites every flag, regardless of prior runs.
                     self.memory.queue[self.qlen] = @intCast(task);
                     self.memory.queued[task] = 1;
                     self.qlen += 1;
                 } else {
+                    self.selection.weights_ready = true;
                     self.phase = .next_task;
                 }
             },

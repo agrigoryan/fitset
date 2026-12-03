@@ -218,16 +218,6 @@ fn finish(solver: anytype) void {
 
 pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     switch (phase) {
-        .init_weights => {
-            if (solver.cursor < solver.memory.constraint_weights.len) {
-                solver.memory.constraint_weights[solver.cursor] = 1;
-                solver.cursor += 1;
-            } else {
-                solver.selection.weights_ready = true;
-                solver.cursor = 0;
-                solver.phase = .restrict_start;
-            }
-        },
         .select_wdeg_block => {
             if (solver.cursor == solver.model.variables.items.len) {
                 finish(solver);
