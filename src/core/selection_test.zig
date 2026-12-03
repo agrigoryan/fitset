@@ -377,7 +377,12 @@ test "an inactive quota invalidates its last candidate's weighted block winner" 
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
     try std.testing.expectEqual(@as(u32, 64), solver.memory.wdeg_blocks[1].variable);
+    try std.testing.expectEqual(@as(u32, 3), solver.memory.degrees[64].value);
+    while (solver.state == .running and solver.phase != .schedule) _ = solver.step(1);
+    try std.testing.expectEqual(.schedule, solver.phase);
     _ = solver.step(1);
+    try std.testing.expectEqual(solver.selection.generation, solver.memory.degrees[64].generation);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[64].value);
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 65), solver.best_variable);
     try std.testing.expectEqual(@as(u32, 64), solver.memory.count_cache[0].unassigned_xor);

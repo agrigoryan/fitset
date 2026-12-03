@@ -30,7 +30,7 @@ pub inline fn markDirty(solver: anytype, task: u32, position: u32) bool {
         entry.unassigned_xor ^= count.scope[position];
         if (entry.unassigned == 1) {
             // The constraint just stopped contributing degree to its last candidate.
-            @import("selection.zig").invalidateDegree(solver, entry.unassigned_xor);
+            @import("selection.zig").dropDegreeWeight(solver, entry.unassigned_xor, task - solver.model.binaries.items.len);
         }
     }
     if (solver.resume_phase == .count_apply and solver.active == task) return false;

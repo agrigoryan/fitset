@@ -7,14 +7,14 @@ pub const Hint = extern struct {
     value: u32,
 };
 
-/// Binary-only weighted degree; count scopes fall back to their resumable scans.
+/// Exact weighted degree for a variable in the matching search generation.
 pub const Degree = struct {
     generation: u32 = 0,
     value: u32 = 0,
 };
 
-const degree_upper_bound: u32 = 1 << 31;
-pub const disabled_generation = degree_upper_bound - 1;
+const block_lower_bound: u32 = 1 << 31;
+pub const disabled_generation = block_lower_bound - 1;
 
 pub const WdegBlock = struct {
     generation: u32 = 0,
@@ -24,7 +24,7 @@ pub const WdegBlock = struct {
 
     pub fn invalidateWinner(self: *WdegBlock) void {
         // A worsened winner is a lower bound for the scores of the remaining candidates.
-        self.generation |= degree_upper_bound;
+        self.generation |= block_lower_bound;
     }
 };
 
@@ -146,22 +146,15 @@ pub fn updateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[index];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
     if (solver.memory.cardinalities[neighbor] <= 1) return;
+    dropDegreeWeight(solver, neighbor, index);
+}
+
+/// An active incident constraint has just stopped contributing to this candidate.
+pub fn dropDegreeWeight(solver: anytype, neighbor: u32, index: usize) void {
     const cached = &solver.memory.degrees[neighbor];
     if (cached.generation == solver.selection.generation) {
-        // Both endpoints were unassigned when the edge contributed. Leave
-        // any already-stale upper bound intact rather than treating it as exact.
         cached.value -= solver.memory.constraint_weights[index];
     }
-    invalidateBlock(solver, neighbor);
-}
-
-pub fn invalidateDegree(solver: anytype, neighbor: u32) void {
-    // Until undo, an invalidated degree is still an upper bound on the live degree.
-    solver.memory.degrees[neighbor].generation |= degree_upper_bound;
-    invalidateBlock(solver, neighbor);
-}
-
-fn invalidateBlock(solver: anytype, neighbor: u32) void {
     if (solver.memory.wdeg_blocks.len != 0) {
         // Losing an active edge can only worsen a score. A different winner stays best.
         const block = &solver.memory.wdeg_blocks[neighbor / 64];
@@ -218,7 +211,7 @@ fn scoreWeightedDegree(solver: anytype, variable: u32, cardinality: u32, sum: u6
                 .degree = degree,
             };
             const prior = solver.memory.wdeg_blocks[variable / 64];
-            if (prior.generation == (solver.selection.generation | degree_upper_bound) and
+            if (prior.generation == (solver.selection.generation | block_lower_bound) and
                 prior.cardinality > 1 and scoreOrder(cardinality, degree, prior.cardinality, prior.degree) == .eq)
             {
                 // Ascending traversal found the first candidate meeting the bound.
@@ -236,15 +229,6 @@ fn beginDegree(solver: anytype, variable: u32, cardinality: u32) void {
         if (cached.generation == solver.selection.generation) {
             scoreWeightedDegree(solver, variable, cardinality, cached.value);
             return;
-        }
-        if (solver.memory.wdeg_blocks.len != 0 and
-            cached.generation == (solver.selection.generation | degree_upper_bound))
-        {
-            const best = solver.selection.wdeg_block;
-            const upper = @max(1, cached.value);
-            if (best.cardinality > 1 and scoreOrder(cardinality, upper, best.cardinality, best.degree) != .lt) {
-                return;
-            }
         }
     }
     solver.selection.degree = 0;
@@ -332,7 +316,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     compareWeightedDegree(solver, cached.variable, cached.cardinality, cached.degree);
                 }
                 solver.cursor = end;
-            } else if (cached.generation == (solver.selection.generation | degree_upper_bound) and
+            } else if (cached.generation == (solver.selection.generation | block_lower_bound) and
                 cached.cardinality > 1 and solver.tie_count != 0 and
                 scoreOrder(cached.cardinality, cached.degree, solver.best_card, solver.selection.best_degree) != .lt)
             {
