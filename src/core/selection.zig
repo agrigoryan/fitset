@@ -9,14 +9,16 @@ pub const Hint = extern struct {
 
 /// Binary-only weighted degree; count scopes fall back to their resumable scans.
 pub const Degree = struct {
-    generation: u64 = 0,
-    value: u64 = 0,
+    generation: u32 = 0,
+    value: u32 = 0,
 };
+
+const disabled_generation = std.math.maxInt(u32);
 
 pub const State = struct {
     weights_ready: bool = false,
     invalidate_neighbors: bool = false,
-    generation: u64 = 1,
+    generation: u32 = 1,
     hints_set: bool = false,
     last_conflict: ?u32 = null,
     best_degree: u64 = 1,
@@ -180,10 +182,14 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
-                if (solver.memory.degrees.len != 0) {
+                // The cache is compact; score exactly without caching on overflow.
+                if (solver.memory.degrees.len != 0 and
+                    solver.selection.generation != disabled_generation and
+                    solver.selection.degree <= std.math.maxInt(u32))
+                {
                     solver.memory.degrees[solver.cursor - 1] = .{
                         .generation = solver.selection.generation,
-                        .value = solver.selection.degree,
+                        .value = @intCast(solver.selection.degree),
                     };
                 }
                 solver.phase = .select;

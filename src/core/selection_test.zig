@@ -121,8 +121,23 @@ test "binary degree cache invalidates neighbors of a newly assigned variable" {
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 1), solver.best_variable);
     try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[1].value);
-    try std.testing.expectEqual(@as(u64, 0), solver.memory.degrees[3].value);
-    try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[5].value);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[3].value);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.degrees[5].value);
+
+    try solver.reset(&.{}, 42);
+    while (solver.state == .running and solver.phase != .select) _ = solver.step(1);
+    try std.testing.expectEqual(.select, solver.phase);
+    @memset(solver.memory.constraint_weights, std.math.maxInt(u32));
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
+    try std.testing.expectEqual(4 * @as(u64, std.math.maxInt(u32)), solver.selection.best_degree);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[0].generation);
+
+    try solver.reset(&.{}, 42);
+    solver.selection.generation = std.math.maxInt(u32);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u64, 4), solver.selection.best_degree);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.degrees[0].generation);
 }
 
 test "an unchanged decision word does not reschedule incidence" {

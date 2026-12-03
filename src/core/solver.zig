@@ -245,10 +245,10 @@ pub const Solver = struct {
         self.failures += 1;
         // Undo and greedy reinitialization expand domains. Cached residues revalidate themselves;
         // AC-4 lazily rebuilds counters before an affected arc is next propagated.
-        // Undo also invalidates cached degrees: neighbors and failure weights can change.
-        // Each increment consumes work, so the u64 work ceiling also bounds the generations.
+        // Each increment consumes work, so the u64 work ceiling bounds the AC4 generation.
         if (self.options.propagation == .ac4) self.propagation.generation += 1;
-        if (self.memory.degrees.len != 0) self.selection.generation += 1;
+        // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
+        if (self.memory.degrees.len != 0) self.selection.generation +|= 1;
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;
