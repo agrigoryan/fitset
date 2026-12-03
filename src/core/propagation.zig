@@ -49,6 +49,7 @@ pub const Storage = struct {
 
 pub const State = struct {
     ready: bool = false,
+    trust_residues: bool = false,
     generation: u64 = 1,
     arc_index: usize = 0,
     value_offset: usize = 0,
@@ -95,11 +96,9 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         solver.phase = if (cardinality == 1) .arc_singleton_find else .ac4_snapshot;
     } else if (cardinality == 1) {
         solver.phase = .arc_singleton_find;
-    } else if (enabled and solver.options.propagation == .cached and
-        solver.memory.propagation.arcs[solver.active].generation == 0)
-    {
-        solver.phase = .init_residues;
     } else {
+        solver.propagation.trust_residues = enabled and solver.options.propagation == .cached and
+            solver.memory.propagation.arcs[solver.active].generation == solver.propagation.generation;
         solver.phase = .arc_value;
     }
 }
@@ -123,20 +122,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 state.arc_index += 1;
             } else {
                 prepared(solver);
-            }
-        },
-        .init_residues => {
-            const source = solver.model.variables.items[solver.x];
-            const size = solver.model.universes.items[source.universe].size;
-            const arc = &solver.memory.propagation.arcs[solver.active];
-            if (solver.value < size) {
-                solver.memory.propagation.supports[arc.offset + solver.value] = std.math.maxInt(u32);
-                solver.value += 1;
-            } else {
-                // Arc metadata is initialized again on reset, but residues survive undo.
-                arc.generation = 1;
-                solver.value = 0;
-                solver.phase = .arc_value;
             }
         },
         .arc_singleton_find => {
@@ -172,6 +157,10 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const variable = solver.model.variables.items[solver.x];
             const size = solver.model.universes.items[variable.universe].size;
             if (solver.value >= size) {
+                if (enabled and solver.options.propagation == .cached and !solver.propagation.trust_residues) {
+                    // Every surviving value was checked and has an initialized residue.
+                    solver.memory.propagation.arcs[solver.active].generation = solver.propagation.generation;
+                }
                 solver.phase = .next_task;
                 return;
             }
@@ -192,13 +181,11 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 }
                 solver.value = word_start + @as(u32, @ctz(remaining));
             }
-            if (enabled and solver.options.propagation == .cached) {
+            if (enabled and solver.propagation.trust_residues) {
                 const arc = solver.memory.propagation.arcs[solver.active];
                 const support = solver.memory.propagation.supports[arc.offset + solver.value];
                 const target = solver.model.variables.items[solver.y];
-                if (support != std.math.maxInt(u32) and
-                    model.has(solver.memory.domains[target.offset..][0..target.words], support))
-                {
+                if (model.has(solver.memory.domains[target.offset..][0..target.words], support)) {
                     solver.propagation.cache_hits += 1;
                     solver.value += 1;
                     return;

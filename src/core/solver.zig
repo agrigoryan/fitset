@@ -51,7 +51,6 @@ pub const Phase = enum {
     select_degree,
     select_scope,
     init_propagation,
-    init_residues,
     ac4_snapshot,
     ac4_count,
     ac4_diff,
@@ -255,10 +254,9 @@ pub const Solver = struct {
             return;
         }
         self.failures += 1;
-        // Undo and greedy reinitialization expand domains. Cached residues revalidate themselves;
-        // AC-4 lazily rebuilds counters before an affected arc is next propagated.
-        // Each increment consumes work, so the u64 work ceiling bounds the AC4 generation.
-        if (self.options.propagation == .ac4) self.propagation.generation += 1;
+        // Domain expansion can resurrect values whose residue or counter was never written.
+        // Each increment consumes work, so the u64 work ceiling bounds the generation.
+        if (self.options.propagation != .ac3) self.propagation.generation += 1;
         // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
         if (self.memory.degrees.len != 0) self.selection.generation +|= 1;
         if (self.options.mode == .greedy) {
@@ -287,7 +285,6 @@ pub const Solver = struct {
             .arc_value,
             .arc_support,
             .init_propagation,
-            .init_residues,
             .ac4_snapshot,
             .ac4_count,
             .ac4_diff,
