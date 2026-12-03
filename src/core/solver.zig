@@ -75,7 +75,9 @@ pub const Solver = struct {
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
+    count_input_len: usize = 0,
     count_candidates_len: usize = 0,
+    count_reuses_bounds: bool = false,
     count_min: u32 = 0,
     count_max: u32 = 0,
     count_inside: bool = false,
@@ -281,7 +283,7 @@ pub const Solver = struct {
         self.failures += 1;
         // Domain expansion invalidates supports and may make settled count domains mixed again.
         // Each increment consumes work, so the u64 work ceiling bounds the generation.
-        if (self.options.propagation != .ac3 or self.memory.settled_counts.len != 0) {
+        if (self.options.propagation != .ac3 or self.memory.count_cache.len != 0) {
             self.propagation.generation += 1;
         }
         // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
@@ -440,7 +442,7 @@ pub const Solver = struct {
                         const excluded = @import("propagation.zig").excludedBound(relation, task);
                         if (self.memory.cardinalities[target] > excluded) return;
                     } else {
-                        self.memory.settled_counts[task - compiled.binaries.items.len * 2] = 0;
+                        self.memory.count_cache[task - compiled.binaries.items.len * 2] = .{};
                         if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
                             self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
                         }
@@ -469,16 +471,7 @@ pub const Solver = struct {
                 self.qlen -= 1;
                 self.memory.queued[self.active / 64] &= ~model.mask(self.active);
                 if (self.active >= compiled.binaries.items.len * 2) {
-                    const index = self.active - compiled.binaries.items.len * 2;
-                    if (self.memory.settled_counts[index] == self.propagation.generation) return;
-                    self.count_index = 0;
-                    self.count_candidates_len = 0;
-                    self.count_min = 0;
-                    self.count_max = 0;
-                    self.word = 0;
-                    self.count_inside = false;
-                    self.count_outside = false;
-                    self.phase = .count_scan;
+                    @import("count.zig").begin(self, self.active - compiled.binaries.items.len * 2);
                     return;
                 }
 

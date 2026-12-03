@@ -44,6 +44,7 @@ pub const Binary = struct {
 pub const Count = struct {
     scope: []u32,
     members: []u64,
+    cache_offset: usize,
     universe: u32,
     lo: u32,
     hi: u32,
@@ -81,7 +82,7 @@ pub const Model = struct {
     relations: std.ArrayList(Relation) = .empty,
     binaries: std.ArrayList(Binary) = .empty,
     counts: std.ArrayList(Count) = .empty,
-    max_count_scope: usize = 0,
+    count_scope_len: usize = 0,
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
 
@@ -322,14 +323,16 @@ pub const Model = struct {
         errdefer self.allocator.free(bits);
         @memset(bits, 0);
         for (members) |value| bits[value / 64] |= mask(value);
+        const total_scope = std.math.add(usize, self.count_scope_len, scope.len) catch return error.Overflow;
         try self.counts.append(self.allocator, .{
             .scope = variables,
             .members = bits,
+            .cache_offset = self.count_scope_len,
             .universe = universe,
             .lo = lo,
             .hi = hi,
         });
-        self.max_count_scope = @max(self.max_count_scope, scope.len);
+        self.count_scope_len = total_scope;
     }
 
     /// Returns an independently owned snapshot; release it with deinit.
@@ -369,12 +372,13 @@ pub const Model = struct {
             try compiled.counts.append(allocator, .{
                 .scope = scope,
                 .members = members,
+                .cache_offset = count.cache_offset,
                 .universe = count.universe,
                 .lo = count.lo,
                 .hi = count.hi,
             });
-            compiled.max_count_scope = @max(compiled.max_count_scope, scope.len);
         }
+        compiled.count_scope_len = self.count_scope_len;
 
         // Normalize self constraints to the diagonal before ordinary arc revision.
         for (compiled.binaries.items) |binary| {

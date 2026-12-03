@@ -87,6 +87,42 @@ test "step reports work exhaustion only when another tick is requested" {
     try std.testing.expectEqual(State.solved, solver.state);
 }
 
+test "backtrack invalidates a settled quota before revisiting its restored scope" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    const xz = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    const yz = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 1 } });
+    try builder.addBinary(0, 2, xz);
+    try builder.addBinary(1, 2, yz);
+    try builder.addCount(0, &.{ 0, 1 }, &.{1}, 1, 1);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{ .{ .variable = 0, .value = 0 }, .{ .variable = 1, .value = 1 } });
+    var before_undo = false;
+    while (solver.state == .running) {
+        _ = solver.step(1);
+        if (solver.domains_ready and solver.propagation.generation == 1 and
+            solver.phase != .seed_queue and solver.memory.count_cache[0].generation == 1 and
+            solver.memory.count_cache[0].mixed == 0)
+        {
+            before_undo = true;
+        }
+    }
+    try std.testing.expect(before_undo);
+    try std.testing.expect(solver.propagation.generation > 1);
+    try std.testing.expectEqual(solver.propagation.generation, solver.memory.count_cache[0].generation);
+    try std.testing.expectEqual(@as(u32, 0), solver.memory.count_cache[0].mixed);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
+}
+
 test "count fixed point does not requeue unchanged singleton domains" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

@@ -1,20 +1,48 @@
 const model = @import("model.zig");
 
+pub const Cache = struct {
+    generation: u64 = 0,
+    min: u32 = 0,
+    max: u32 = 0,
+    mixed: u32 = 0,
+};
+
+pub fn begin(solver: anytype, index: usize) void {
+    const cached = solver.memory.count_cache[index];
+    const reuse = cached.generation == solver.propagation.generation;
+    if (reuse and cached.mixed == 0) return;
+    solver.count_index = 0;
+    solver.count_input_len = if (reuse) cached.mixed else solver.model.counts.items[index].scope.len;
+    solver.count_candidates_len = 0;
+    solver.count_reuses_bounds = reuse;
+    solver.count_min = if (reuse) cached.min else 0;
+    solver.count_max = if (reuse) cached.max else 0;
+    solver.word = 0;
+    solver.count_inside = false;
+    solver.count_outside = false;
+    solver.phase = .count_scan;
+}
+
 /// Advances one count-propagation primitive. Minimum counts definite members;
 /// maximum counts possible members, including those already definite.
 pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     const index = solver.active - solver.model.binaries.items.len * 2;
     const count = solver.model.counts.items[index];
+    const candidates = solver.memory.count_candidates[count.cache_offset..][0..count.scope.len];
     switch (phase) {
         .count_scan => {
-            if (solver.count_index == count.scope.len) {
+            if (solver.count_index == solver.count_input_len) {
                 if (solver.count_min > count.hi or solver.count_max < count.lo) {
                     solver.contradiction();
                     return;
                 }
-                if (solver.count_min == solver.count_max) {
-                    // Shrinking a nonempty pure domain cannot change quota membership.
-                    solver.memory.settled_counts[index] = solver.propagation.generation;
+                solver.memory.count_cache[index] = .{
+                    .generation = solver.propagation.generation,
+                    .min = solver.count_min,
+                    .max = solver.count_max,
+                    .mixed = @intCast(solver.count_candidates_len),
+                };
+                if (solver.count_candidates_len == 0) {
                     solver.phase = .next_task;
                     return;
                 }
@@ -35,7 +63,8 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 return;
             }
 
-            const variable_id = count.scope[solver.count_index];
+            const input = if (solver.count_reuses_bounds) candidates else count.scope;
+            const variable_id = input[solver.count_index];
             const variable = solver.model.variables.items[variable_id];
             if (solver.memory.cardinalities[variable_id] == 0) {
                 solver.contradiction();
@@ -47,10 +76,16 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             solver.count_outside = solver.count_outside or bits & ~members != 0;
             solver.word += 1;
             if (solver.word == variable.words or (solver.count_inside and solver.count_outside)) {
-                if (solver.count_inside) {
+                // Pure domains cannot become mixed without undo. A cached scan compacts
+                // just its old mixed entries in ascending scope order, never ahead of the read.
+                if (solver.count_reuses_bounds) {
+                    if (!solver.count_inside) solver.count_max -= 1;
+                } else if (solver.count_inside) {
                     solver.count_max += 1;
+                }
+                if (solver.count_inside) {
                     if (solver.count_outside) {
-                        solver.memory.count_candidates[solver.count_candidates_len] = variable_id;
+                        candidates[solver.count_candidates_len] = variable_id;
                         solver.count_candidates_len += 1;
                     } else {
                         solver.count_min += 1;
@@ -60,20 +95,25 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.word = 0;
                 solver.count_inside = false;
                 solver.count_outside = false;
-                const remaining = count.scope.len - solver.count_index;
-                if (solver.count_min > count.hi or @as(usize, solver.count_max) + remaining < count.lo) {
+                const unseen = if (solver.count_reuses_bounds) 0 else solver.count_input_len - solver.count_index;
+                if (solver.count_min > count.hi or @as(usize, solver.count_max) + unseen < count.lo) {
                     solver.contradiction();
                 }
             }
         },
         .count_apply => {
             if (solver.count_index == solver.count_candidates_len) {
-                solver.memory.settled_counts[index] = solver.propagation.generation;
+                const exact = if (solver.count_mode == 1) solver.count_min else solver.count_max;
+                solver.memory.count_cache[index] = .{
+                    .generation = solver.propagation.generation,
+                    .min = exact,
+                    .max = exact,
+                };
                 solver.phase = .next_task;
                 return;
             }
             // No other task modifies the scope during this scan; only mixed domains need pruning.
-            const variable_id = solver.memory.count_candidates[solver.count_index];
+            const variable_id = candidates[solver.count_index];
             const variable = solver.model.variables.items[variable_id];
             if (solver.word == variable.words) {
                 solver.count_index += 1;
