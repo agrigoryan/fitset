@@ -107,23 +107,27 @@ test "a high singleton witness can check a one-word target without a source scan
     try builder.addBinary(0, 1, 0);
     var compiled = try builder.compile();
     defer compiled.deinit();
-    const options = Options{ .mode = .propagate, .restriction_capacity = 1, .value_capacity = 2 };
-    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
-    defer std.testing.allocator.free(bytes);
-    const solver = try Solver.init(bytes, &compiled, options);
-    for ([_]bool{ false, true }) |unsupported| {
-        try solver.reset(if (unsupported) &.{.{ .variable = 1, .values = &.{ 4, 5 } }} else &.{}, 42);
-        while (solver.state == .running and solver.phase != .arc_single_source) _ = solver.step(1);
-        try std.testing.expectEqual(.arc_single_source, solver.phase);
-        try std.testing.expectEqual(@as(u32, 64), solver.value);
-        _ = solver.step(1);
-        const next: Phase = if (unsupported) .arc_support else .next_task;
-        try std.testing.expectEqual(next, solver.phase);
-        try std.testing.expectEqual(@as(u32, 1), solver.memory.cardinalities[0]);
-        try finish(solver, 7);
-        const expected = if (unsupported) @import("solver.zig").State.unsat else .solved;
-        try std.testing.expectEqual(expected, solver.state);
-        if (!unsupported) try std.testing.expectEqualSlices(u32, &.{ 64, 6 }, solver.memory.assignment);
+    for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
+        if (!@import("config").advanced_propagation and policy != .ac3) continue;
+        const options = Options{ .mode = .propagate, .propagation = policy, .restriction_capacity = 1, .value_capacity = 2 };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        for ([_]bool{ false, true }) |unsupported| {
+            try solver.reset(if (unsupported) &.{.{ .variable = 1, .values = &.{ 4, 5 } }} else &.{}, 42);
+            while (solver.state == .running and solver.phase != .arc_single_source) _ = solver.step(1);
+            try std.testing.expectEqual(.arc_single_source, solver.phase);
+            try std.testing.expectEqual(@as(u32, 64), solver.value);
+            _ = solver.step(1);
+            const next: Phase = if (unsupported) .arc_support else .next_task;
+            try std.testing.expectEqual(next, solver.phase);
+            try std.testing.expect(!solver.propagation.ready);
+            try std.testing.expectEqual(@as(u32, 1), solver.memory.cardinalities[0]);
+            try finish(solver, 7);
+            const expected = if (unsupported) @import("solver.zig").State.unsat else .solved;
+            try std.testing.expectEqual(expected, solver.state);
+            if (!unsupported) try std.testing.expectEqualSlices(u32, &.{ 64, 6 }, solver.memory.assignment);
+        }
     }
 }
 

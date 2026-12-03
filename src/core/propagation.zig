@@ -100,7 +100,10 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         const target = solver.model.variables.items[solver.y];
         const source = solver.model.variables.items[solver.x];
         const ac4 = enabled and solver.options.propagation == .ac4;
-        if (target.words == 1 and !ac4 and solver.memory.cardinalities[solver.x] == 1) {
+        if (target.words == 1 and solver.memory.cardinalities[solver.x] == 1 and
+            (!ac4 or !solver.propagation.ready or
+                solver.memory.propagation.arcs[solver.active].generation != solver.propagation.generation))
+        {
             const witness = solver.memory.assignment[solver.x];
             if (witness != std.math.maxInt(u32)) {
                 solver.value = witness;
