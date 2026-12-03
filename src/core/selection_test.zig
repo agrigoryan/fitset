@@ -291,6 +291,39 @@ test "cached and linear variable scans choose the same search branches across un
     }
 }
 
+test "an inactive quota invalidates its last candidate's weighted block winner" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(3, null);
+    for (0..130) |i| {
+        const domain: []const u32 = switch (i) {
+            0, 64, 65, 129 => &.{ 0, 1 },
+            else => &.{0},
+        };
+        _ = try builder.addVariable(0, domain);
+    }
+    try builder.addCount(0, &.{ 0, 64 }, &.{ 0, 1 }, 2, 2);
+    try builder.addCount(0, &.{ 65, 129 }, &.{ 0, 1 }, 2, 2);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .variable_order = .dom_wdeg };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    while (solver.state == .running and solver.phase != .select_wdeg_block) _ = solver.step(1);
+    try std.testing.expectEqual(.select_wdeg_block, solver.phase);
+    solver.memory.constraint_weights[0] = 3;
+    solver.memory.constraint_weights[1] = 2;
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
+    try std.testing.expectEqual(@as(u32, 64), solver.memory.wdeg_blocks[1].variable);
+    _ = solver.step(1);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 65), solver.best_variable);
+    try std.testing.expectEqual(@as(u32, 64), solver.memory.count_cache[0].unassigned_xor);
+}
+
 test "weighted count activity changes even when quota membership remains pure" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

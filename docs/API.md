@@ -63,7 +63,7 @@ dependent. Every solver reserves a u64 bitset word per group of up to 64 variabl
 non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and eight degree-cache
 bytes per variable. On models spanning multiple groups,
 deterministic variable selection caches one winner per group: two u32 fields for MRV, or three
-u32 fields and a u64 for dom/wdeg without count constraints. Hints add one u32 per variable.
+u32 fields and a u64 for dom/wdeg. Hints add one u32 per variable.
 Last-conflict uses constant-size state. For count propagation, workspace includes a bounds
 record and two bitsets per count scope. They track still-mixed domains and domains to reclassify.
 Undo invalidates the bounds record. Solver header and padding are included in the query.

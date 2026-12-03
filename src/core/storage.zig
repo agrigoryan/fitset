@@ -85,8 +85,7 @@ pub const Storage = struct {
             ),
             .wdeg_blocks = try workspace.take(
                 @import("selection.zig").WdegBlock,
-                if (options.variable_order == .dom_wdeg and !options.random_ties and
-                    model.counts.items.len == 0 and blocks > 1)
+                if (options.variable_order == .dom_wdeg and !options.random_ties and blocks > 1)
                     blocks
                 else
                     0,
