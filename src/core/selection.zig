@@ -169,11 +169,18 @@ fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
 inline fn scoreOrder(card: u32, degree: u64, prior_card: u32, prior_degree: u64) std.math.Order {
     // Cached degrees fit in 32 bits, and so do most live degree sums. On Wasm
     // a pair of single i64 products avoids emulating the full wide products.
-    if (@import("builtin").target.cpu.arch == .wasm32 and (degree | prior_degree) <= std.math.maxInt(u32)) {
-        const narrow: u32 = @truncate(degree);
-        const prior_narrow: u32 = @truncate(prior_degree);
-        return std.math.order(@as(u64, card) * prior_narrow, @as(u64, prior_card) * narrow);
+    if (@import("builtin").target.cpu.arch == .wasm32) {
+        if ((degree | prior_degree) <= std.math.maxInt(u32)) {
+            const narrow: u32 = @truncate(degree);
+            const prior_narrow: u32 = @truncate(prior_degree);
+            return std.math.order(@as(u64, card) * prior_narrow, @as(u64, prior_card) * narrow);
+        }
+        return @call(.never_inline, wideScoreOrder, .{ card, degree, prior_card, prior_degree });
     }
+    return wideScoreOrder(card, degree, prior_card, prior_degree);
+}
+
+fn wideScoreOrder(card: u32, degree: u64, prior_card: u32, prior_degree: u64) std.math.Order {
     return std.math.order(@as(u128, card) * prior_degree, @as(u128, prior_card) * degree);
 }
 
