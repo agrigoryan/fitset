@@ -94,12 +94,16 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
-    if (cardinality == 2 and (!enabled or solver.options.propagation != .ac4) and solver.x != solver.y) {
+    if (cardinality == 2 and solver.x != solver.y) {
         const target = solver.model.variables.items[solver.y];
         const source = solver.model.variables.items[solver.x];
-        if (target.words == 1 and source.words == 1) {
-            // Pair revisions do not read or create residues. Any previously
-            // cached support will still be checked for liveness before use.
+        if (target.words == 1 and source.words == 1 and
+            (!enabled or solver.options.propagation != .ac4 or !solver.propagation.ready or
+                solver.memory.propagation.arcs[solver.active].generation != solver.propagation.generation))
+        {
+            // Pair revisions do not read or create residues, and do not bypass
+            // an already active AC4 snapshot. Below two values a cold arc can
+            // use the singleton shortcut; any expansion changes generation.
             const bits = solver.memory.domains[target.offset];
             solver.value = @ctz(bits);
             solver.propagation.pair_value = 63 - @as(u32, @clz(bits));

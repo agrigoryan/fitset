@@ -65,7 +65,7 @@ test "two target values revise one-word domains without residues in both directi
     try builder.addBinary(0, 1, 0);
     var compiled = try builder.compile();
     defer compiled.deinit();
-    for ([_]Policy{ .ac3, .cached }) |policy| {
+    for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
         if (!@import("config").advanced_propagation and policy != .ac3) continue;
         const options = Options{ .mode = .propagate, .propagation = policy, .restriction_capacity = 1, .value_capacity = 2 };
         const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
@@ -345,17 +345,28 @@ test "support caches reuse validated supports and AC4 processes removals" {
 fn failedHintModel() !Model {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
-    // Values 1 and 2 are interchangeable. The alternative to x=0 therefore
-    // still has multiple target values and exercises a counter rebuild on undo.
-    _ = try builder.addUniverse(4, null);
-    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1, 2 });
-    _ = try builder.addRelation(0, 0, &.{
-        .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 0 }, .{ 2, 1 }, .{ 2, 2 },
-    });
-    _ = try builder.addRelation(0, 0, &.{
-        .{ 0, 1 }, .{ 0, 2 }, .{ 1, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 0 }, .{ 2, 1 }, .{ 2, 2 },
-    });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 1 }, .{ 2, 2 } });
+    // Three interchangeable alternatives to x=0 require rebuilding counters
+    // after undo instead of taking the cold singleton or two-row shortcut.
+    _ = try builder.addUniverse(5, null);
+    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1, 2, 3 });
+    const alternatives = [_]u32{ 1, 2, 3 };
+    var xy: [13][2]u32 = undefined;
+    var xz: [15][2]u32 = undefined;
+    var yz: [10][2]u32 = undefined;
+    xy[0] = .{ 0, 0 };
+    yz[0] = .{ 0, 0 };
+    for (alternatives, 0..) |x, index| {
+        xz[index] = .{ 0, x };
+        for (0..4) |y| {
+            const pair = [2]u32{ x, @intCast(y) };
+            xy[1 + index * 4 + y] = pair;
+            xz[3 + index * 4 + y] = pair;
+        }
+        for (alternatives, 0..) |y, offset| yz[1 + index * 3 + offset] = .{ x, y };
+    }
+    _ = try builder.addRelation(0, 0, &xy);
+    _ = try builder.addRelation(0, 0, &xz);
+    _ = try builder.addRelation(0, 0, &yz);
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(0, 2, 1);
     try builder.addBinary(1, 2, 2);
@@ -441,7 +452,7 @@ test "AC4 skips absent counters and rebuilds restored values after a failed hint
             const target = solver.memory.domains[compiled.variables.items[solver.y].offset];
             const arc = solver.memory.propagation.arcs[solver.active];
             try std.testing.expectEqual(solver.propagation.generation, arc.generation);
-            for (0..3) |value| {
+            for (0..4) |value| {
                 if (source & (@as(u64, 1) << @intCast(value)) == 0) continue;
                 try std.testing.expectEqual(@as(u32, @popCount(rows[value] & target)), solver.memory.propagation.supports[arc.offset + value]);
                 if (solver.propagation.generation > 1 and solver.y == 0 and solver.x == 1 and value > 0)
