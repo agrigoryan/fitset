@@ -27,26 +27,35 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 state.total = 0;
                 solver.value = 0;
                 solver.word = 0;
-                solver.phase = .ac4_count;
+                solver.phase = .ac4_count_value;
             }
         },
-        .ac4_count => {
+        .ac4_count_value => {
             if (solver.value == size) {
                 arc.generation = state.generation;
                 solver.value = 0;
                 solver.phase = .ac4_prune;
-            } else if (solver.word < target.words) {
+                return;
+            }
+            const word = solver.value / 64;
+            const bits = solver.memory.domains[source.offset + word];
+            const next = model.nextInWord(bits, solver.value, size);
+            solver.value = next;
+            if (next != size and next / 64 == word) solver.phase = .ac4_count;
+        },
+        .ac4_count => {
+            if (solver.word < target.words) {
                 const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
                 const domain = solver.memory.domains[target.offset + solver.word];
                 state.total += @popCount(allowed & domain);
                 state.support_checks += 1;
                 solver.word += 1;
             } else {
-                // Rebuild the full row; later updates need only keep live values exact.
                 memory.supports[arc.offset + solver.value] = state.total;
                 solver.value += 1;
                 solver.word = 0;
                 state.total = 0;
+                solver.phase = .ac4_count_value;
             }
         },
         .ac4_diff => {

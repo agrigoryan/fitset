@@ -227,6 +227,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
         },
         .ac4_snapshot,
+        .ac4_count_value,
         .ac4_count,
         .ac4_diff,
         .ac4_removed,
