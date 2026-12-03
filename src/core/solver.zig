@@ -184,8 +184,10 @@ pub const Solver = struct {
 
     fn enqueue(self: *Solver, task: u32) void {
         if (self.memory.queued[task] != 0) return;
-        std.debug.assert(self.qlen < self.memory.queue.len);
-        self.memory.queue[(self.qhead + self.qlen) % self.memory.queue.len] = task;
+        const queue_len = self.memory.queue.len;
+        std.debug.assert(self.qlen < queue_len);
+        const tail = self.qhead + self.qlen;
+        self.memory.queue[if (tail < queue_len) tail else tail - queue_len] = task;
         self.qlen += 1;
         self.memory.queued[task] = 1;
     }
@@ -381,7 +383,8 @@ pub const Solver = struct {
                 } else {
                     const task = self.memory.queue[self.qhead];
                     self.memory.queued[task] = 0;
-                    self.qhead = (self.qhead + 1) % self.memory.queue.len;
+                    const next_head = self.qhead + 1;
+                    self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
                     self.qlen -= 1;
                 }
             },
@@ -423,7 +426,8 @@ pub const Solver = struct {
                     return;
                 }
                 self.active = self.memory.queue[self.qhead];
-                self.qhead = (self.qhead + 1) % self.memory.queue.len;
+                const next_head = self.qhead + 1;
+                self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
                 self.qlen -= 1;
                 self.memory.queued[self.active] = 0;
                 if (self.active >= compiled.binaries.items.len * 2) {
