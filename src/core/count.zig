@@ -226,13 +226,15 @@ pub inline fn tick(solver: anytype, comptime phase: Phase) void {
                     const variable = solver.model.variables.items[variable_id];
                     const word_index = variable.offset + solver.word;
                     const members = count.members[solver.word];
-                    const old = solver.memory.domains[word_index];
-                    const bits = old & (if (solver.count_mode == 1) ~members else members);
+                    const keep = if (solver.count_mode == 1) ~members else members;
                     solver.word += 1;
                     if (solver.word == variable.words) {
                         solver.word = 0;
                         solver.count_position_ready = false;
                     }
+                    if (keep == ~@as(u64, 0)) return;
+                    const old = solver.memory.domains[word_index];
+                    const bits = old & keep;
                     if (bits != old and solver.change(variable_id, word_index, bits)) {
                         solver.schedule(variable_id, .count_apply);
                     }
