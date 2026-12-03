@@ -190,6 +190,13 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                         cardinality != 1,
                         @import("model.zig").has(solver.memory.candidates, @intCast(index)),
                     );
+                    if (cardinality == 1) {
+                        const witness = solver.memory.assignment[index];
+                        if (witness != std.math.maxInt(u32)) {
+                            const domain = solver.memory.domains[variable.offset..][0..variable.words];
+                            try std.testing.expect(@import("model.zig").has(domain, witness));
+                        }
+                    }
                     if (universe_size % 64 != 0) {
                         const last_index = variable.offset + variable.words - 1;
                         const last_word = solver.memory.domains[last_index];

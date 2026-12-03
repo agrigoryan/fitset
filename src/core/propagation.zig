@@ -93,13 +93,23 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         }
         // A cold singleton arc needs no counters: its target cannot shrink again
         // without failing, and undo invalidates counters before the target grows.
-        solver.phase = if (cardinality == 1) .arc_singleton_find else .ac4_snapshot;
+        if (cardinality == 1) beginSingleton(solver) else solver.phase = .ac4_snapshot;
     } else if (cardinality == 1) {
-        solver.phase = .arc_singleton_find;
+        beginSingleton(solver);
     } else {
         solver.propagation.trust_residues = enabled and solver.options.propagation == .cached and
             solver.memory.propagation.arcs[solver.active].generation == solver.propagation.generation;
         solver.phase = .arc_value;
+    }
+}
+
+fn beginSingleton(solver: anytype) void {
+    const witness = solver.memory.assignment[solver.y];
+    if (witness == std.math.maxInt(u32)) {
+        solver.phase = .arc_singleton_find;
+    } else {
+        solver.value = witness;
+        solver.phase = .arc_singleton_prune;
     }
 }
 
@@ -131,6 +141,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.word += 1;
             } else {
                 solver.value = @intCast(solver.word * 64 + @ctz(bits));
+                solver.memory.assignment[solver.y] = solver.value;
                 solver.word = 0;
                 solver.phase = .arc_singleton_prune;
             }

@@ -206,8 +206,8 @@ pub const Solver = struct {
         self.phase = .schedule;
     }
 
-    /// Changes a live cardinality and updates singleton membership on crossings.
-    pub fn setCardinality(self: *Solver, variable: u32, cardinality: u32) void {
+    /// Update a live cardinality following a mutation of the supplied domain word.
+    pub fn setCardinality(self: *Solver, variable: u32, cardinality: u32, word_index: usize, bits: u64) void {
         const previous = self.memory.cardinalities[variable];
         self.memory.cardinalities[variable] = cardinality;
         if (previous != cardinality) {
@@ -221,6 +221,10 @@ pub const Solver = struct {
         }
         if ((previous == 1) != (cardinality == 1)) {
             self.memory.candidates[variable / 64] ^= model.mask(variable);
+            if (cardinality == 1) {
+                const offset = self.model.variables.items[variable].offset;
+                self.memory.assignment[variable] = if (bits == 0) std.math.maxInt(u32) else @intCast((word_index - offset) * 64 + @ctz(bits));
+            }
         }
     }
 
@@ -246,7 +250,7 @@ pub const Solver = struct {
         self.memory.domains[word_index] = bits;
         const previous = self.memory.cardinalities[variable];
         const cardinality = previous - @popCount(old & ~bits);
-        self.setCardinality(variable, cardinality);
+        self.setCardinality(variable, cardinality, word_index, bits);
         self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and cardinality == 1 and
             previous != 1;
         if (cardinality == 0) {
@@ -350,6 +354,9 @@ pub const Solver = struct {
                     const previous = if (first) 0 else self.memory.cardinalities[self.variable];
                     const cardinality = previous + @popCount(bits);
                     self.memory.cardinalities[self.variable] = cardinality;
+                    if (previous == 0 and cardinality == 1) {
+                        self.memory.assignment[self.variable] = @intCast((self.cursor - variable.offset) * 64 + @ctz(bits));
+                    }
                     self.cursor += 1;
                     if (first and self.variable % 64 == 0) {
                         const block = self.variable / 64;

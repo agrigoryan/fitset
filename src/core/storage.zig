@@ -48,6 +48,7 @@ pub const Restriction = extern struct {
 
 /// Borrowed slices within one caller-owned workspace. No slice owns an allocation.
 pub const Storage = struct {
+    // While running, entries for singleton domains cache their value (maxInt if unknown).
     assignment: []u32,
     domains: []u64,
     cardinalities: []u32,
