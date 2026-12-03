@@ -84,18 +84,17 @@ pub fn beginArc(solver: anytype, relation: u32) void {
     if (cardinality > excluded) return;
     solver.value = 0;
     solver.word = 0;
-    if (solver.options.propagation != .ac4 and cardinality == 1) {
-        solver.phase = .arc_singleton_find;
-        return;
-    }
     if (enabled and solver.options.propagation == .ac4) {
         const arc = solver.memory.propagation.arcs[solver.active];
-        solver.phase = if (arc.generation == solver.propagation.generation)
-            .ac4_diff
-        else
-            .ac4_snapshot;
+        if (arc.generation == solver.propagation.generation) {
+            solver.phase = .ac4_diff;
+            return;
+        }
+        // A cold singleton arc needs no counters: its target cannot shrink again
+        // without failing, and undo invalidates counters before the target grows.
+        solver.phase = if (cardinality == 1) .arc_singleton_find else .ac4_snapshot;
     } else {
-        solver.phase = .arc_value;
+        solver.phase = if (cardinality == 1) .arc_singleton_find else .arc_value;
     }
 }
 

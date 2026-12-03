@@ -155,14 +155,13 @@ test "directional support bounds skip dense arcs only above the exclusion bound"
         try std.testing.expect(solver.propagation.support_checks > 0);
         if (policy == .ac4) try std.testing.expectEqual(@as(u64, 1), solver.propagation.rebuilds);
         try solver.reset(&.{.{ .variable = 1, .values = &.{0} }}, 42);
-        if (policy != .ac4) {
-            while (solver.state == .running and solver.phase != .arc_singleton_prune) {
-                _ = solver.step(1);
-            }
-            try std.testing.expectEqual(.arc_singleton_prune, solver.phase);
+        while (solver.state == .running and solver.phase != .arc_singleton_prune) {
             _ = solver.step(1);
-            try std.testing.expectEqual(@as(u32, 1), solver.memory.cardinalities[0]);
         }
+        try std.testing.expectEqual(.arc_singleton_prune, solver.phase);
+        _ = solver.step(1);
+        try std.testing.expectEqual(@as(u32, 1), solver.memory.cardinalities[0]);
+        if (policy == .ac4) try std.testing.expectEqual(@as(u64, 0), solver.propagation.rebuilds);
         try finish(solver, 7);
         try std.testing.expectEqual(.solved, solver.state);
         try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment);
@@ -275,19 +274,29 @@ test "support caches reuse validated supports and AC4 processes removals" {
     }
 }
 
-test "undo invalidates AC4 and cached supports remain safe after failed hints" {
-    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+fn failedHintModel() !Model {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
-    _ = try builder.addUniverse(2, null);
-    for (0..3) |_| _ = try builder.addVariable(0, null);
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    // Values 1 and 2 are interchangeable. The alternative to x=0 therefore
+    // still has multiple target values and exercises a counter rebuild on undo.
+    _ = try builder.addUniverse(4, null);
+    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1, 2 });
+    _ = try builder.addRelation(0, 0, &.{
+        .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 0 }, .{ 2, 1 }, .{ 2, 2 },
+    });
+    _ = try builder.addRelation(0, 0, &.{
+        .{ 0, 1 }, .{ 0, 2 }, .{ 1, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 0 }, .{ 2, 1 }, .{ 2, 2 },
+    });
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 1, 2 }, .{ 2, 1 }, .{ 2, 2 } });
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(0, 2, 1);
     try builder.addBinary(1, 2, 2);
-    var compiled = try builder.compile();
+    return builder.compile();
+}
+
+test "undo invalidates AC4 and cached supports remain safe after failed hints" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var compiled = try failedHintModel();
     defer compiled.deinit();
     for ([_]Policy{ .cached, .ac4 }) |policy| {
         const options = Options{
@@ -309,7 +318,7 @@ test "undo invalidates AC4 and cached supports remain safe after failed hints" {
         try finish(solver, 1);
         try std.testing.expectEqual(.solved, solver.state);
         try std.testing.expect(solver.failures > 0);
-        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+        try std.testing.expect(solver.memory.assignment[0] > 0);
         if (policy == .ac4) try std.testing.expect(solver.propagation.rebuilds > 6);
         try solver.reset(&.{.{ .variable = 0, .values = &.{0} }}, 42);
         try finish(solver, 7);
@@ -322,17 +331,7 @@ test "undo invalidates AC4 and cached supports remain safe after failed hints" {
 
 test "AC4 skips absent counters and rebuilds restored values after a failed hint" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
-    var builder = Model.init(std.testing.allocator);
-    defer builder.deinit();
-    _ = try builder.addUniverse(3, null);
-    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1 });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
-    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
-    try builder.addBinary(0, 1, 0);
-    try builder.addBinary(0, 2, 1);
-    try builder.addBinary(1, 2, 2);
-    var compiled = try builder.compile();
+    var compiled = try failedHintModel();
     defer compiled.deinit();
     const options = Options{ .propagation = .ac4, .value_hints = true };
     const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
@@ -374,10 +373,10 @@ test "AC4 skips absent counters and rebuilds restored values after a failed hint
             const target = solver.memory.domains[compiled.variables.items[solver.y].offset];
             const arc = solver.memory.propagation.arcs[solver.active];
             try std.testing.expectEqual(solver.propagation.generation, arc.generation);
-            for (0..2) |value| {
+            for (0..3) |value| {
                 if (source & (@as(u64, 1) << @intCast(value)) == 0) continue;
                 try std.testing.expectEqual(@as(u32, @popCount(rows[value] & target)), solver.memory.propagation.supports[arc.offset + value]);
-                if (solver.propagation.generation > 1 and solver.x == 0 and value == 1)
+                if (solver.propagation.generation > 1 and solver.y == 0 and solver.x == 1 and value > 0)
                     checked_restored = true;
             }
         }
@@ -387,14 +386,15 @@ test "AC4 skips absent counters and rebuilds restored values after a failed hint
     try std.testing.expect(checked_restored);
     try std.testing.expect(solver.failures > 0);
     try std.testing.expectEqual(.solved, solver.state);
-    try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+    const chosen = solver.memory.assignment[0];
+    try std.testing.expect(chosen > 0);
     const work = solver.work;
     for ([_]u64{ 7, 4096 }) |quantum| {
         try solver.reset(&.{}, 42);
         try finish(solver, quantum);
         try std.testing.expectEqual(.solved, solver.state);
         try std.testing.expectEqual(work, solver.work);
-        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+        try std.testing.expectEqual(chosen, solver.memory.assignment[0]);
     }
 }
 
