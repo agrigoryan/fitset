@@ -212,7 +212,8 @@ pub const Solver = struct {
                 self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
             }
             if (self.memory.wdeg_blocks.len != 0) {
-                self.memory.wdeg_blocks[variable / 64].generation = 0;
+                const block = &self.memory.wdeg_blocks[variable / 64];
+                if (cardinality != 1 or block.variable == variable) block.generation = 0;
             }
         }
         if ((previous == 1) != (cardinality == 1)) {

@@ -137,7 +137,11 @@ pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[task / 2];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
     solver.memory.degrees[neighbor].generation = 0;
-    if (solver.memory.wdeg_blocks.len != 0) solver.memory.wdeg_blocks[neighbor / 64].generation = 0;
+    if (solver.memory.wdeg_blocks.len != 0) {
+        // Losing an active edge can only worsen a score. A different winner stays best.
+        const block = &solver.memory.wdeg_blocks[neighbor / 64];
+        if (block.variable == neighbor) block.generation = 0;
+    }
 }
 
 fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
