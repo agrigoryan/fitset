@@ -226,6 +226,32 @@ test "sparse revision skips empty words without crossing a word per tick" {
     }
 }
 
+test "AC4 only rebuilds counters of live values in a sparse multiword arc" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(193, null);
+    _ = try builder.addUniverse(130, null);
+    _ = try builder.addVariable(0, &.{ 0, 64, 192 });
+    _ = try builder.addVariable(1, &.{ 0, 129 });
+    _ = try builder.addRelation(0, 1, &.{ .{ 0, 0 }, .{ 64, 129 }, .{ 192, 129 } });
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .mode = .propagate, .propagation = .ac4 };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    for ([_]u64{ 1, 7, 4096 }) |quantum| {
+        try solver.reset(&.{}, 42);
+        try finish(solver, quantum);
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expectEqualSlices(u32, &.{ 3, 2 }, solver.memory.cardinalities);
+        try std.testing.expectEqual(@as(u64, 2), solver.propagation.rebuilds);
+        try std.testing.expectEqual(@as(u64, 3 * 3 + 2 * 4), solver.propagation.support_checks);
+    }
+}
+
 test "support caches reuse validated supports and AC4 processes removals" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);

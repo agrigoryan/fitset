@@ -44,18 +44,19 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             if (next != size and next / 64 == word) solver.phase = .ac4_count;
         },
         .ac4_count => {
-            if (solver.word < target.words) {
-                const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
-                const domain = solver.memory.domains[target.offset + solver.word];
-                state.total += @popCount(allowed & domain);
-                state.support_checks += 1;
-                solver.word += 1;
-            } else {
-                memory.supports[arc.offset + solver.value] = state.total;
+            const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
+            const domain = solver.memory.domains[target.offset + solver.word];
+            const total = state.total + @popCount(allowed & domain);
+            state.support_checks += 1;
+            solver.word += 1;
+            if (solver.word == target.words) {
+                memory.supports[arc.offset + solver.value] = total;
                 solver.value += 1;
                 solver.word = 0;
                 state.total = 0;
                 solver.phase = .ac4_count_value;
+            } else {
+                state.total = total;
             }
         },
         .ac4_diff => {
