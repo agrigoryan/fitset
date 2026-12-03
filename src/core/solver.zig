@@ -518,7 +518,7 @@ pub const Solver = struct {
                 if (@import("config").count and task / 2 >= compiled.binaries.items.len) {
                     if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
                 } else if (self.selection.invalidate_neighbors) {
-                    @import("selection.zig").invalidateNeighbor(self, task);
+                    @import("selection.zig").updateNeighbor(self, task);
                 }
                 self.enqueue(task);
             },

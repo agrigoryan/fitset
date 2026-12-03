@@ -195,7 +195,7 @@ test "weighted-degree block winners are invalidated across block boundaries" {
     try std.testing.expectEqual(@as(u64, 2), solver.memory.wdeg_blocks[2].degree);
 }
 
-test "binary degree cache invalidates neighbors of a newly assigned variable" {
+test "binary degree cache updates neighbors of a newly assigned variable during scheduling" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
     _ = try builder.addUniverse(2, null);
@@ -217,7 +217,11 @@ test "binary degree cache invalidates neighbors of a newly assigned variable" {
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
     try std.testing.expectEqual(@as(u64, 2), solver.memory.degrees[1].value);
+    while (solver.state == .running and solver.phase != .schedule) _ = solver.step(1);
+    try std.testing.expectEqual(.schedule, solver.phase);
     _ = solver.step(1);
+    try std.testing.expectEqual(solver.selection.generation, solver.memory.degrees[1].generation);
+    try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[1].value);
     try untilDecision(solver);
     try std.testing.expectEqual(@as(u32, 1), solver.best_variable);
     try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[1].value);

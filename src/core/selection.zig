@@ -141,15 +141,27 @@ fn scoreMrv(solver: anytype, cardinality: u32, variable: u32) void {
     }
 }
 
-pub fn invalidateNeighbor(solver: anytype, task: u32) void {
-    const binary = solver.model.binaries.items[task / 2];
+pub fn updateNeighbor(solver: anytype, task: u32) void {
+    const index = task / 2;
+    const binary = solver.model.binaries.items[index];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
-    invalidateDegree(solver, neighbor);
+    if (solver.memory.cardinalities[neighbor] <= 1) return;
+    const cached = &solver.memory.degrees[neighbor];
+    if (cached.generation == solver.selection.generation) {
+        // Both endpoints were unassigned when the edge contributed. Leave
+        // any already-stale upper bound intact rather than treating it as exact.
+        cached.value -= solver.memory.constraint_weights[index];
+    }
+    invalidateBlock(solver, neighbor);
 }
 
 pub fn invalidateDegree(solver: anytype, neighbor: u32) void {
     // Until undo, an invalidated degree is still an upper bound on the live degree.
     solver.memory.degrees[neighbor].generation |= degree_upper_bound;
+    invalidateBlock(solver, neighbor);
+}
+
+fn invalidateBlock(solver: anytype, neighbor: u32) void {
     if (solver.memory.wdeg_blocks.len != 0) {
         // Losing an active edge can only worsen a score. A different winner stays best.
         const block = &solver.memory.wdeg_blocks[neighbor / 64];
