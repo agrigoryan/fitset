@@ -20,6 +20,7 @@ pub const MrvBlock = struct {
     pub const dirty = std.math.maxInt(u32);
 
     cardinality: u32 = 1,
+    // A dirty block uses this slot for a lower bound rather than a variable ID.
     variable: u32 = 0,
 
     pub fn consider(self: *MrvBlock, variable: u32, cardinality: u32) void {
@@ -31,10 +32,15 @@ pub const MrvBlock = struct {
     }
 
     pub fn update(self: *MrvBlock, variable: u32, previous: u32, cardinality: u32) void {
-        if (self.cardinality == dirty) return;
-        if (self.cardinality != 1 and variable == self.variable) {
-            // A worsening winner may no longer be best; let selection rescan this block.
-            self.cardinality = if (cardinality == 1 or cardinality > previous) dirty else cardinality;
+        if (self.cardinality == dirty) {
+            if (cardinality != 1) self.variable = @min(self.variable, cardinality);
+        } else if (self.cardinality != 1 and variable == self.variable) {
+            // A worsening winner requires a rescan. Its old score still bounds all candidates.
+            if (cardinality == 1 or cardinality > previous) {
+                self.* = .{ .cardinality = dirty, .variable = previous };
+            } else {
+                self.cardinality = cardinality;
+            }
         } else {
             self.consider(variable, cardinality);
         }
@@ -55,6 +61,19 @@ pub const State = struct {
     block: MrvBlock = .{},
     block_remaining: u64 = 0,
 };
+
+test "dirty MRV block bounds account for later deletions and empty domains" {
+    var block: MrvBlock = .{};
+    block.consider(0, 3);
+    block.consider(1, 3);
+    block.update(0, 3, 1);
+    try std.testing.expectEqual(MrvBlock.dirty, block.cardinality);
+    try std.testing.expectEqual(@as(u32, 3), block.variable);
+    block.update(1, 3, 2);
+    try std.testing.expectEqual(@as(u32, 2), block.variable);
+    block.update(2, 4, 0);
+    try std.testing.expectEqual(@as(u32, 0), block.variable);
+}
 
 /// Preparation operation: validates before replacing the map. Inputs must not alias workspace.
 pub fn setHints(solver: anytype, hints: []const Hint) !void {
@@ -109,6 +128,15 @@ pub fn invalidateNeighbor(solver: anytype, task: u32) void {
     const binary = solver.model.binaries.items[task / 2];
     const neighbor = if (task % 2 == 0) binary.x else binary.y;
     solver.memory.degrees[neighbor].generation = 0;
+}
+
+fn selectBlockWinner(solver: anytype, block: MrvBlock) void {
+    if (block.cardinality > 1) {
+        solver.all_assigned = false;
+        scoreMrv(solver, block.cardinality, block.variable);
+    }
+    solver.cursor += 1;
+    solver.phase = .select;
 }
 
 fn scoreWeightedDegree(solver: anytype) void {
@@ -179,18 +207,20 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 if (cached.cardinality == 0) {
                     solver.contradiction();
                 } else if (cached.cardinality != MrvBlock.dirty) {
-                    if (cached.cardinality > 1) {
-                        solver.all_assigned = false;
-                        scoreMrv(solver, cached.cardinality, cached.variable);
-                    }
-                    solver.cursor += 1;
+                    selectBlockWinner(solver, cached);
                 } else {
                     const first = solver.cursor * 64;
                     const count = @min(64, solver.model.variables.items.len - first);
                     const mask = @as(u64, std.math.maxInt(u64)) >> @as(u6, @intCast(64 - count));
-                    solver.selection.block_remaining = solver.memory.candidates[solver.cursor] & mask;
-                    solver.selection.block = .{};
-                    solver.phase = .select_mrv_block;
+                    const remaining = solver.memory.candidates[solver.cursor] & mask;
+                    if (remaining == 0) {
+                        solver.memory.mrv_blocks[solver.cursor] = .{};
+                        solver.cursor += 1;
+                    } else {
+                        solver.selection.block_remaining = remaining;
+                        solver.selection.block = .{};
+                        solver.phase = .select_mrv_block;
+                    }
                 }
                 return;
             }
@@ -234,11 +264,6 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .select_mrv_block => {
             const remaining = solver.selection.block_remaining;
-            if (remaining == 0) {
-                solver.memory.mrv_blocks[solver.cursor] = solver.selection.block;
-                solver.phase = .select;
-                return;
-            }
             const variable = solver.cursor * 64 + @ctz(remaining);
             const cardinality = solver.memory.cardinalities[variable];
             if (cardinality == 0) {
@@ -249,7 +274,14 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             if (best.cardinality == 1 or cardinality < best.cardinality) {
                 best.* = .{ .cardinality = cardinality, .variable = @intCast(variable) };
             }
-            solver.selection.block_remaining = remaining & (remaining - 1);
+            const pending = remaining & (remaining - 1);
+            const lower_bound = solver.memory.mrv_blocks[solver.cursor].variable;
+            if (pending == 0 or cardinality == lower_bound) {
+                solver.memory.mrv_blocks[solver.cursor] = best.*;
+                selectBlockWinner(solver, best.*);
+            } else {
+                solver.selection.block_remaining = pending;
+            }
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
