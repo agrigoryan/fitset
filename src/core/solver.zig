@@ -435,7 +435,7 @@ pub const Solver = struct {
                 const relation = compiled.relations.items[binary.relation];
                 const x = self.memory.assignment[binary.x];
                 const y = self.memory.assignment[binary.y];
-                const row_words = model.words(compiled.universes.items[relation.y].size);
+                const row_words = compiled.variables.items[binary.y].words;
                 if (relation.forward[@as(usize, x) * row_words + y / 64] & model.mask(y) == 0) {
                     self.state = .internal_error;
                 }
