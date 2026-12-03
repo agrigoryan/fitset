@@ -11,6 +11,11 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.contradiction();
                     return;
                 }
+                if (solver.count_min == solver.count_max) {
+                    // No mixed domains remain, so neither bound can tighten a word.
+                    solver.phase = .next_task;
+                    return;
+                }
                 // At the upper bound, remove optional members; at the lower bound, require them.
                 solver.count_mode = if (solver.count_min == count.hi)
                     1
