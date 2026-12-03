@@ -18,7 +18,6 @@ pub const State = enum(u32) {
 };
 
 pub const Phase = enum {
-    init_cards,
     init_domains,
     clear_queue,
     seed_queue,
@@ -65,7 +64,7 @@ pub const Solver = struct {
     options: storage.Options,
     memory: storage.Storage,
     state: State = .running,
-    phase: Phase = .init_cards,
+    phase: Phase = .init_domains,
     selection: @import("selection.zig").State = .{},
     propagation: @import("propagation.zig").State = .{},
 
@@ -259,7 +258,7 @@ pub const Solver = struct {
             self.variable = 0;
             self.domains_ready = false;
             self.clear_next = .seed_queue;
-            self.phase = .init_cards;
+            self.phase = .init_domains;
             return;
         }
         self.cursor = 0;
@@ -311,30 +310,25 @@ pub const Solver = struct {
             inline .restrict_start, .restrict_scan, .restrict_apply => |phase| {
                 @import("reset.zig").tick(self, phase);
             },
-            .init_cards => {
-                if (self.cursor < compiled.variables.items.len) {
-                    if (self.cursor % 64 == 0) {
-                        self.memory.candidates[self.cursor / 64] = std.math.maxInt(u64);
-                    }
-                    self.memory.cardinalities[self.cursor] = 0;
-                    self.cursor += 1;
-                } else {
-                    self.cursor = 0;
-                    self.variable = 0;
-                    self.phase = .init_domains;
-                }
-            },
             .init_domains => {
                 if (self.cursor < compiled.domains.items.len) {
                     const variable = compiled.variables.items[self.variable];
-                    if (self.cursor == variable.offset + variable.words) {
-                        self.variable += 1;
-                        return;
-                    }
                     const bits = compiled.domains.items[self.cursor];
                     self.memory.domains[self.cursor] = bits;
-                    self.setCardinality(self.variable, self.memory.cardinalities[self.variable] + @popCount(bits));
+                    const first = self.cursor == variable.offset;
+                    const previous = if (first) 0 else self.memory.cardinalities[self.variable];
+                    const cardinality = previous + @popCount(bits);
+                    self.memory.cardinalities[self.variable] = cardinality;
                     self.cursor += 1;
+                    if (first and self.variable % 64 == 0) {
+                        self.memory.candidates[self.variable / 64] = std.math.maxInt(u64);
+                    }
+                    if (self.cursor == variable.offset + variable.words) {
+                        if (cardinality == 1) {
+                            self.memory.candidates[self.variable / 64] ^= model.mask(self.variable);
+                        }
+                        self.variable += 1;
+                    }
                 } else {
                     self.cursor = 0;
                     self.phase = .restrict_start;
