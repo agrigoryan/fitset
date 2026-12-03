@@ -93,8 +93,14 @@ pub fn beginArc(solver: anytype, relation: u32) void {
         // A cold singleton arc needs no counters: its target cannot shrink again
         // without failing, and undo invalidates counters before the target grows.
         solver.phase = if (cardinality == 1) .arc_singleton_find else .ac4_snapshot;
+    } else if (cardinality == 1) {
+        solver.phase = .arc_singleton_find;
+    } else if (enabled and solver.options.propagation == .cached and
+        solver.memory.propagation.arcs[solver.active].generation == 0)
+    {
+        solver.phase = .init_residues;
     } else {
-        solver.phase = if (cardinality == 1) .arc_singleton_find else .arc_value;
+        solver.phase = .arc_value;
     }
 }
 
@@ -115,19 +121,22 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 state.value_offset += solver.model.universes.items[source.universe].size;
                 state.snapshot_offset += target.words;
                 state.arc_index += 1;
-            } else if (solver.options.propagation == .cached) {
-                solver.cursor = 0;
-                solver.phase = .init_residues;
             } else {
                 prepared(solver);
             }
         },
         .init_residues => {
-            if (solver.cursor < solver.memory.propagation.supports.len) {
-                solver.memory.propagation.supports[solver.cursor] = std.math.maxInt(u32);
-                solver.cursor += 1;
+            const source = solver.model.variables.items[solver.x];
+            const size = solver.model.universes.items[source.universe].size;
+            const arc = &solver.memory.propagation.arcs[solver.active];
+            if (solver.value < size) {
+                solver.memory.propagation.supports[arc.offset + solver.value] = std.math.maxInt(u32);
+                solver.value += 1;
             } else {
-                prepared(solver);
+                // Arc metadata is initialized again on reset, but residues survive undo.
+                arc.generation = 1;
+                solver.value = 0;
+                solver.phase = .arc_value;
             }
         },
         .arc_singleton_find => {
