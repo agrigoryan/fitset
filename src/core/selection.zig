@@ -131,12 +131,21 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 return;
             }
             const cardinality = solver.memory.cardinalities[solver.cursor];
+            if (cardinality == 1) {
+                const offset: u6 = @truncate(solver.cursor);
+                const remaining = solver.memory.candidates[solver.cursor / 64] >> offset;
+                // Consume at most the rest of this word; padding is not a variable.
+                solver.cursor += @min(
+                    @as(usize, @ctz(remaining)),
+                    @min(@as(usize, 64) - offset, solver.model.variables.items.len - solver.cursor),
+                );
+                return;
+            }
             solver.cursor += 1;
             if (cardinality == 0) {
                 solver.contradiction();
                 return;
             }
-            if (cardinality == 1) return;
             solver.all_assigned = false;
             if (solver.options.variable_order == .dom_wdeg) {
                 solver.selection.degree = 0;

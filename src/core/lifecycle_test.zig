@@ -186,6 +186,10 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                         cardinality += @popCount(word);
                     }
                     try std.testing.expectEqual(cardinality, solver.memory.cardinalities[index]);
+                    try std.testing.expectEqual(
+                        cardinality != 1,
+                        @import("model.zig").has(solver.memory.candidates, @intCast(index)),
+                    );
                     if (universe_size % 64 != 0) {
                         const last_index = variable.offset + variable.words - 1;
                         const last_word = solver.memory.domains[last_index];

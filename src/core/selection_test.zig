@@ -61,6 +61,40 @@ test "weighted degree uses active constraints once and last conflict overrides i
     try std.testing.expectEqual(std.math.maxInt(u32), solver.memory.hints[1]);
 }
 
+test "selection skips singleton words without skipping empty domains or ties" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..130) |i| {
+        const domain: ?[]const u32 = if (i == 65 or i == 129) null else &.{0};
+        _ = try builder.addVariable(0, domain);
+    }
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .restriction_capacity = 1, .random_ties = true };
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    while (solver.state == .running and solver.phase != .select) _ = solver.step(1);
+    try std.testing.expectEqual(.select, solver.phase);
+    _ = solver.step(1);
+    try std.testing.expectEqual(@as(usize, 64), solver.cursor);
+    _ = solver.step(1);
+    try std.testing.expectEqual(@as(usize, 65), solver.cursor);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 65), solver.best_variable);
+    try std.testing.expectEqual(@as(u32, 2), solver.tie_count);
+
+    try solver.reset(&.{.{ .variable = 100, .values = &.{} }}, 42);
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(.unsat, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.decisions);
+}
+
 test "failed hints remain advisory and failures update persistent history" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

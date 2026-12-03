@@ -196,6 +196,15 @@ pub const Solver = struct {
         self.phase = .schedule;
     }
 
+    /// Changes a live cardinality and updates singleton membership on crossings.
+    pub fn setCardinality(self: *Solver, variable: u32, cardinality: u32) void {
+        const previous = self.memory.cardinalities[variable];
+        self.memory.cardinalities[variable] = cardinality;
+        if ((previous == 1) != (cardinality == 1)) {
+            self.memory.candidates[variable / 64] ^= model.mask(variable);
+        }
+    }
+
     /// Internal pruning hook: bits must be a subset of the current domain word.
     /// Reserves undo capacity before mutation; false means search changed state/phase.
     pub fn change(self: *Solver, variable: u32, word_index: usize, bits: u64) bool {
@@ -216,8 +225,9 @@ pub const Solver = struct {
             self.trail_peak = @max(self.trail_peak, self.trail_len);
         }
         self.memory.domains[word_index] = bits;
-        self.memory.cardinalities[variable] -= @popCount(old) - @popCount(bits);
-        if (self.memory.cardinalities[variable] == 0) {
+        const cardinality = self.memory.cardinalities[variable] - @popCount(old & ~bits);
+        self.setCardinality(variable, cardinality);
+        if (cardinality == 0) {
             self.contradiction();
             return false;
         }
@@ -303,6 +313,9 @@ pub const Solver = struct {
             },
             .init_cards => {
                 if (self.cursor < compiled.variables.items.len) {
+                    if (self.cursor % 64 == 0) {
+                        self.memory.candidates[self.cursor / 64] = std.math.maxInt(u64);
+                    }
                     self.memory.cardinalities[self.cursor] = 0;
                     self.cursor += 1;
                 } else {
@@ -320,7 +333,7 @@ pub const Solver = struct {
                     }
                     const bits = compiled.domains.items[self.cursor];
                     self.memory.domains[self.cursor] = bits;
-                    self.memory.cardinalities[self.variable] += @popCount(bits);
+                    self.setCardinality(self.variable, self.memory.cardinalities[self.variable] + @popCount(bits));
                     self.cursor += 1;
                 } else {
                     self.cursor = 0;

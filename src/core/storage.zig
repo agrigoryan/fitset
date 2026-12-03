@@ -51,6 +51,8 @@ pub const Storage = struct {
     assignment: []u32,
     domains: []u64,
     cardinalities: []u32,
+    // Selection can skip singleton runs without losing empty domains or tie order.
+    candidates: []u64,
     queue: []u32,
     queued: []u8,
     trail: []Trail,
@@ -66,6 +68,7 @@ pub const Storage = struct {
             .assignment = try workspace.take(u32, model.variables.items.len),
             .domains = try workspace.take(u64, model.domains.items.len),
             .cardinalities = try workspace.take(u32, model.variables.items.len),
+            .candidates = try workspace.take(u64, std.math.divCeil(usize, model.variables.items.len, 64) catch unreachable),
             .queue = try workspace.take(u32, model.tasks()),
             .queued = try workspace.take(u8, model.tasks()),
             .trail = try workspace.take(Trail, options.trail_capacity),
