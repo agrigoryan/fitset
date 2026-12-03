@@ -202,11 +202,13 @@ contradictory, and propagation-only workloads. Each case uses two solver policy 
 and three seeds. The harness verifies result signatures and search counters against the pinned
 baseline, and checks deterministic work and assignments at quanta 1, 23 and 4096.
 
-At `d02a9ce`, the paired geometric mean fell from 22.1 µs to 7.3 µs (67% lower). The original
-binary-heavy matrix stayed within its regression guard. In an independent 100-seed run of the
-existing native WFC benchmark, the exact-quota case was 53% faster at `a25b78f` than at the start
-of the quota pass. This includes the ctypes and incremental initialization overhead, but not
-model construction. Static and shared C/C++ consumers passed.
+At `9d80ae1`, a recheck measured a paired geometric mean of 6.6 µs versus 22.1 µs (70% lower).
+The original binary-heavy matrix stayed within its regression guard. In an independent 100-seed
+run of the existing native WFC benchmark, the exact-quota case took 53% less time than at the
+start of the quota pass. Three more holdouts with shuffled overlapping scopes, unequal weights,
+and mixed binary constraints improved 17–53% across ReleaseSafe and ReleaseFast. Assignments and
+search counters matched the reference. These native holdouts include ctypes and incremental
+initialization overhead, but not model construction. Static and shared C/C++ consumers passed.
 
 Count propagators now reclassify only changed members whose domains still straddle the quota
 membership set. Bounds stay conservative while unclassified changes cannot make an inequality
