@@ -32,15 +32,32 @@ test "word rank agrees with scalar ascending order" {
     }
 }
 
+/// Reduce one draw exactly as rejection sampling does, given a positive bound.
+inline fn reduceDraw(draw: anytype, bound: @TypeOf(draw)) ?@TypeOf(draw) {
+    const mask = bound -% 1;
+    if (bound & mask == 0) return draw & mask;
+    if (draw < (0 -% bound) % bound) return null;
+    return draw % bound;
+}
+
+test "draw reduction preserves rejections and remainders" {
+    for ([_]u64{ 1, 2, 3, 16, 17, 1 << 63, (1 << 63) + 1 }) |bound| {
+        const threshold = (0 -% bound) % bound;
+        for ([_]u64{ 0, threshold -| 1, threshold, bound, std.math.maxInt(u64) }) |draw| {
+            const expected: ?u64 = if (draw < threshold) null else draw % bound;
+            try std.testing.expectEqual(expected, reduceDraw(draw, bound));
+        }
+    }
+}
+
 /// Each call performs one bounded search primitive; all cursors live in Solver.
 pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
     switch (phase) {
         .tie_draw => {
             const tie_count = solver.tie_count;
             const draw = solver.rng.next();
-            const threshold = (0 -% tie_count) % tie_count;
-            if (draw < threshold) return;
-            if (draw % tie_count == 0) solver.best_variable = @intCast(solver.cursor - 1);
+            const slot = reduceDraw(draw, tie_count) orelse return;
+            if (slot == 0) solver.best_variable = @intCast(solver.cursor - 1);
             solver.phase = .select;
         },
         .value_sum => {
@@ -63,12 +80,12 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             solver.phase = .random_low;
         },
         .random_low => {
-            solver.random_value |= solver.rng.next();
-            if (solver.random_value < (0 -% solver.weight_sum) % solver.weight_sum) {
+            const draw = solver.random_value | solver.rng.next();
+            solver.random_value = reduceDraw(draw, solver.weight_sum) orelse {
+                solver.random_value = draw;
                 solver.phase = .random_high;
                 return;
-            }
-            solver.random_value %= solver.weight_sum;
+            };
             // Preserve the original weighted bound and map that draw to a set-bit rank.
             if (solver.draw_value_weight > 1) solver.random_value /= solver.draw_value_weight;
             solver.value = 0;
