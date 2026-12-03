@@ -20,6 +20,7 @@ pub const State = enum(u32) {
 pub const Phase = enum {
     init_domains,
     clear_queue,
+    seed_empty_queue,
     seed_queue,
     next_task,
     arc_singleton_find,
@@ -116,6 +117,7 @@ pub const Solver = struct {
     trail_peak: usize = 0,
     all_assigned: bool = true,
     domains_ready: bool = false,
+    root_all_supported: bool = true,
 
     /// Exact workspace size, including the solver header and all fixed capacities.
     pub fn size(compiled: *const model.Model, options: storage.Options) !usize {
@@ -183,13 +185,15 @@ pub const Solver = struct {
     }
 
     fn enqueue(self: *Solver, task: u32) void {
-        if (self.memory.queued[task] != 0) return;
+        const flags = &self.memory.queued[task / 64];
+        const bit = model.mask(task);
+        if (flags.* & bit != 0) return;
         const queue_len = self.memory.queue.len;
         std.debug.assert(self.qlen < queue_len);
         const tail = self.qhead + self.qlen;
         self.memory.queue[if (tail < queue_len) tail else tail - queue_len] = task;
         self.qlen += 1;
-        self.memory.queued[task] = 1;
+        flags.* |= bit;
     }
 
     /// Internal propagator hook: schedule incidence entries one per subsequent tick.
@@ -287,6 +291,7 @@ pub const Solver = struct {
             self.cursor = 0;
             self.variable = 0;
             self.domains_ready = false;
+            self.root_all_supported = true;
             self.phase = .init_domains;
             return;
         }
@@ -365,6 +370,7 @@ pub const Solver = struct {
                         if (self.memory.wdeg_blocks.len != 0) self.memory.wdeg_blocks[block] = .{};
                     }
                     if (self.cursor == variable.offset + variable.words) {
+                        self.root_all_supported = self.root_all_supported and cardinality > variable.safe_above;
                         if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
                         if (self.memory.mrv_blocks.len != 0) {
                             self.memory.mrv_blocks[self.variable / 64].consider(self.variable, cardinality);
@@ -389,16 +395,25 @@ pub const Solver = struct {
                     self.phase = .restore;
                 } else {
                     const task = self.memory.queue[self.qhead];
-                    self.memory.queued[task] = 0;
+                    self.memory.queued[task / 64] &= ~model.mask(task);
                     const next_head = self.qhead + 1;
                     self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
                     self.qlen -= 1;
                 }
             },
+            .seed_empty_queue => {
+                if (self.cursor < self.memory.queued.len) {
+                    self.memory.queued[self.cursor] = 0;
+                    self.cursor += 1;
+                } else {
+                    self.phase = .next_task;
+                }
+            },
             .seed_queue => {
                 if (self.cursor < compiled.tasks()) {
-                    const task = self.cursor;
+                    const task: u32 = @intCast(self.cursor);
                     self.cursor += 1;
+                    if (task % 64 == 0) self.memory.queued[task / 64] = 0;
                     if (task < compiled.binaries.items.len * 2) {
                         if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready and task % 2 == 0) {
                             self.memory.constraint_weights[task / 2] = 1;
@@ -407,16 +422,13 @@ pub const Solver = struct {
                         const target = if (task % 2 == 0) binary.y else binary.x;
                         const relation = compiled.relations.items[binary.relation];
                         const excluded = @import("propagation.zig").excludedBound(relation, task);
-                        if (self.memory.cardinalities[target] > excluded) {
-                            self.memory.queued[task] = 0;
-                            return;
-                        }
+                        if (self.memory.cardinalities[target] > excluded) return;
                     } else if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
                         self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
                     }
                     // Root seeding overwrites every flag, regardless of prior runs.
-                    self.memory.queue[self.qlen] = @intCast(task);
-                    self.memory.queued[task] = 1;
+                    self.memory.queue[self.qlen] = task;
+                    self.memory.queued[task / 64] |= model.mask(task);
                     self.qlen += 1;
                 } else {
                     self.selection.weights_ready = true;
@@ -436,7 +448,7 @@ pub const Solver = struct {
                 const next_head = self.qhead + 1;
                 self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
                 self.qlen -= 1;
-                self.memory.queued[self.active] = 0;
+                self.memory.queued[self.active / 64] &= ~model.mask(self.active);
                 if (self.active >= compiled.binaries.items.len * 2) {
                     self.count_index = 0;
                     self.count_min = 0;

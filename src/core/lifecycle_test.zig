@@ -205,9 +205,10 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                     }
                 }
             }
-            if (solver.domains_ready and solver.phase != .seed_queue) {
+            if (solver.domains_ready and solver.phase != .seed_queue and solver.phase != .seed_empty_queue) {
                 var queued: usize = 0;
-                for (solver.memory.queued, 0..) |flag, task| {
+                for (0..compiled.tasks()) |task| {
+                    const flag = @import("model.zig").has(solver.memory.queued, @intCast(task));
                     var occurrences: usize = 0;
                     for (0..solver.qlen) |index| {
                         const queued_task = solver.memory.queue[
@@ -215,8 +216,8 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                         ];
                         if (queued_task == task) occurrences += 1;
                     }
-                    try std.testing.expectEqual(@as(usize, flag), occurrences);
-                    queued += flag;
+                    try std.testing.expectEqual(@as(usize, @intFromBool(flag)), occurrences);
+                    queued += @intFromBool(flag);
                 }
                 try std.testing.expectEqual(solver.qlen, queued);
             }

@@ -60,7 +60,10 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 solver.cursor = 0;
                 solver.qhead = 0;
                 solver.qlen = 0;
-                solver.phase = .seed_queue;
+                const weights_ready = solver.memory.constraint_weights.len == 0 or solver.selection.weights_ready;
+                // Empty count scopes do not participate in any variable's incidence.
+                const needs_tasks = !solver.root_all_supported or !weights_ready or solver.model.counts.items.len != 0;
+                solver.phase = if (needs_tasks) .seed_queue else .seed_empty_queue;
                 solver.domains_ready = true;
                 return;
             }
@@ -86,8 +89,9 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const old = solver.memory.domains[word_index];
             const bits = old & solver.restrict_bits;
             solver.memory.domains[word_index] = bits;
-            const cardinality = solver.memory.cardinalities[restriction.variable];
-            solver.setCardinality(restriction.variable, cardinality - @popCount(old & ~bits), word_index, bits);
+            const cardinality = solver.memory.cardinalities[restriction.variable] - @popCount(old & ~bits);
+            solver.setCardinality(restriction.variable, cardinality, word_index, bits);
+            solver.root_all_supported = solver.root_all_supported and cardinality > variable.safe_above;
             solver.word += 1;
             if (solver.word == variable.words) {
                 solver.cursor += 1;
