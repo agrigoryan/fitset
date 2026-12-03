@@ -186,3 +186,10 @@ three propagation policies, and compare assignments and search counters across t
 The Wasm runs exclude rendering. The full 152-command qualification matrix and the AC3-only
 native test passed. Work totals can decrease as primitives are eliminated; work and search
 results are still deterministic across quanta within a build.
+
+At `253bc34`, a fresh native run measured 15.9 µs on the same normalized scale. Compared
+with the original baseline, the six C ABI cases were 26–71% faster; installed static and shared
+C/C++ consumers passed. On a paired Wasm run against `8735378`, this later revision was 26%
+slower on roads and 28% faster on voxels. Both were still substantially faster than the original
+baseline (56% and 67% lower latency, respectively). The Wasm examples were not used to select
+native experiments.
