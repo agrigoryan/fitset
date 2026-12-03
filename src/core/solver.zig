@@ -224,8 +224,11 @@ pub const Solver = struct {
             self.trail_peak = @max(self.trail_peak, self.trail_len);
         }
         self.memory.domains[word_index] = bits;
-        const cardinality = self.memory.cardinalities[variable] - @popCount(old & ~bits);
+        const previous = self.memory.cardinalities[variable];
+        const cardinality = previous - @popCount(old & ~bits);
         self.setCardinality(variable, cardinality);
+        self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and cardinality == 1 and
+            previous != 1;
         if (cardinality == 0) {
             self.contradiction();
             return false;
@@ -243,8 +246,10 @@ pub const Solver = struct {
         self.failures += 1;
         // Undo and greedy reinitialization expand domains. Cached residues revalidate themselves;
         // AC-4 lazily rebuilds counters before an affected arc is next propagated.
-        // Each increment consumes work, so the u64 work ceiling also bounds this generation.
+        // Undo also invalidates cached degrees: neighbors and failure weights can change.
+        // Each increment consumes work, so the u64 work ceiling also bounds the generations.
         if (self.options.propagation == .ac4) self.propagation.generation += 1;
+        if (self.memory.degrees.len != 0) self.selection.generation += 1;
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;
@@ -324,6 +329,7 @@ pub const Solver = struct {
                         self.memory.candidates[self.variable / 64] = std.math.maxInt(u64);
                     }
                     if (self.cursor == variable.offset + variable.words) {
+                        if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
                         if (cardinality == 1) {
                             self.memory.candidates[self.variable / 64] ^= model.mask(self.variable);
                         }
@@ -390,7 +396,11 @@ pub const Solver = struct {
             },
             .schedule => {
                 if (self.cursor < self.schedule_end) {
-                    self.enqueue(compiled.incidence[self.cursor]);
+                    const task = compiled.incidence[self.cursor];
+                    if (self.selection.invalidate_neighbors) {
+                        @import("selection.zig").invalidateNeighbor(self, task);
+                    }
+                    self.enqueue(task);
                     self.cursor += 1;
                 } else {
                     self.phase = self.resume_phase;

@@ -95,6 +95,36 @@ test "selection skips singleton words without skipping empty domains or ties" {
     try std.testing.expectEqual(@as(u64, 0), solver.decisions);
 }
 
+test "binary degree cache invalidates neighbors of a newly assigned variable" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..7) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
+    for (1..5) |neighbor| try builder.addBinary(0, @intCast(neighbor), 0);
+    try builder.addBinary(1, 2, 0);
+    try builder.addBinary(5, 6, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .variable_order = .dom_wdeg };
+    const bytes = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 0), solver.best_variable);
+    try std.testing.expectEqual(@as(u64, 2), solver.memory.degrees[1].value);
+    _ = solver.step(1);
+    try untilDecision(solver);
+    try std.testing.expectEqual(@as(u32, 1), solver.best_variable);
+    try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[1].value);
+    try std.testing.expectEqual(@as(u64, 0), solver.memory.degrees[3].value);
+    try std.testing.expectEqual(@as(u64, 1), solver.memory.degrees[5].value);
+}
+
 test "an unchanged decision word does not reschedule incidence" {
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();

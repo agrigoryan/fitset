@@ -7,8 +7,16 @@ pub const Hint = extern struct {
     value: u32,
 };
 
+/// Binary-only weighted degree; count scopes fall back to their resumable scans.
+pub const Degree = struct {
+    generation: u64 = 0,
+    value: u64 = 0,
+};
+
 pub const State = struct {
     weights_ready: bool = false,
+    invalidate_neighbors: bool = false,
+    generation: u64 = 1,
     hints_set: bool = false,
     last_conflict: ?u32 = null,
     best_degree: u64 = 1,
@@ -65,6 +73,12 @@ fn scoreMrv(solver: anytype, cardinality: u32) void {
     } else if (cardinality == solver.best_card) {
         tie(solver);
     }
+}
+
+pub fn invalidateNeighbor(solver: anytype, task: u32) void {
+    const binary = solver.model.binaries.items[task / 2];
+    const neighbor = if (task % 2 == 0) binary.x else binary.y;
+    solver.memory.degrees[neighbor].generation = 0;
 }
 
 fn scoreWeightedDegree(solver: anytype) void {
@@ -148,8 +162,17 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             }
             solver.all_assigned = false;
             if (solver.options.variable_order == .dom_wdeg) {
+                const variable = solver.cursor - 1;
+                if (solver.memory.degrees.len != 0) {
+                    const cached = solver.memory.degrees[variable];
+                    if (cached.generation == solver.selection.generation) {
+                        solver.selection.degree = cached.value;
+                        scoreWeightedDegree(solver);
+                        return;
+                    }
+                }
                 solver.selection.degree = 0;
-                solver.selection.incidence = solver.model.offsets[solver.cursor - 1];
+                solver.selection.incidence = solver.model.offsets[variable];
                 solver.phase = .select_degree;
             } else {
                 scoreMrv(solver, cardinality);
@@ -157,6 +180,12 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .select_degree => {
             if (solver.selection.incidence == solver.model.offsets[solver.cursor]) {
+                if (solver.memory.degrees.len != 0) {
+                    solver.memory.degrees[solver.cursor - 1] = .{
+                        .generation = solver.selection.generation,
+                        .value = solver.selection.degree,
+                    };
+                }
                 solver.phase = .select;
                 scoreWeightedDegree(solver);
                 return;

@@ -60,6 +60,7 @@ pub const Storage = struct {
     restrictions: []Restriction,
     values: []u32,
     constraint_weights: []u32,
+    degrees: []@import("selection.zig").Degree,
     hints: []u32,
     propagation: @import("propagation.zig").Storage,
 
@@ -79,6 +80,13 @@ pub const Storage = struct {
                 u32,
                 if (options.variable_order == .dom_wdeg)
                     model.binaries.items.len + model.counts.items.len
+                else
+                    0,
+            ),
+            .degrees = try workspace.take(
+                @import("selection.zig").Degree,
+                if (options.variable_order == .dom_wdeg and model.counts.items.len == 0)
+                    model.variables.items.len
                 else
                     0,
             ),
