@@ -103,8 +103,10 @@ test "universal relations skip revision only when the target has a live value" {
     try builder.addBinary(0, 1, universal);
     var compiled = try builder.compile();
     defer compiled.deinit();
-    try std.testing.expect(compiled.relations.items[universal].universal);
-    try std.testing.expect(!compiled.relations.items[duplicate].universal);
+    try std.testing.expectEqual(@as(u32, 0), compiled.relations.items[universal].forward_excluded);
+    try std.testing.expectEqual(@as(u32, 0), compiled.relations.items[universal].reverse_excluded);
+    try std.testing.expectEqual(@as(u32, 1), compiled.relations.items[duplicate].forward_excluded);
+    try std.testing.expectEqual(@as(u32, 1), compiled.relations.items[duplicate].reverse_excluded);
     for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
         if (!@import("config").advanced_propagation and policy != .ac3) continue;
         const options = Options{ .mode = .propagate, .propagation = policy, .restriction_capacity = 1 };
@@ -118,6 +120,44 @@ test "universal relations skip revision only when the target has a live value" {
         try finish(solver, 7);
         try std.testing.expectEqual(.unsat, solver.state);
         try std.testing.expect(solver.propagation.support_checks > 0);
+    }
+}
+
+test "directional support bounds skip dense arcs only above the exclusion bound" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    _ = try builder.addUniverse(65, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addVariable(1, &.{ 0, 64 });
+    var pairs: [128][2]u32 = undefined;
+    // The first source row excludes 0 and 1, and the second row excludes nothing.
+    for (&pairs, 2..) |*pair, i| pair.* = .{ @intCast(i / 65), @intCast(i % 65) };
+    const relation = try builder.addRelation(0, 1, &pairs);
+    try builder.addBinary(0, 1, relation);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    try std.testing.expectEqual(@as(u32, 2), compiled.relations.items[relation].forward_excluded);
+    try std.testing.expectEqual(@as(u32, 1), compiled.relations.items[relation].reverse_excluded);
+    for ([_]Policy{ .ac3, .cached, .ac4 }) |policy| {
+        if (!@import("config").advanced_propagation and policy != .ac3) continue;
+        const options = Options{
+            .mode = .propagate,
+            .propagation = policy,
+            .restriction_capacity = 1,
+            .value_capacity = 1,
+        };
+        const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+        defer std.testing.allocator.free(bytes);
+        const solver = try Solver.init(bytes, &compiled, options);
+        try finish(solver, 1);
+        try std.testing.expectEqual(.stable, solver.state);
+        try std.testing.expect(solver.propagation.support_checks > 0);
+        if (policy == .ac4) try std.testing.expectEqual(@as(u64, 1), solver.propagation.rebuilds);
+        try solver.reset(&.{.{ .variable = 1, .values = &.{0} }}, 42);
+        try finish(solver, 7);
+        try std.testing.expectEqual(.solved, solver.state);
+        try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment);
     }
 }
 
@@ -181,10 +221,15 @@ test "support caches reuse validated supports and AC4 processes removals" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
-    _ = try builder.addUniverse(130, null);
-    for (0..3) |_| _ = try builder.addVariable(0, null);
+    // One unsupported universe value makes the cardinality shortcut inconclusive.
+    _ = try builder.addUniverse(131, null);
+    var allowed: [130]u32 = undefined;
     var pairs: [130][2]u32 = undefined;
-    for (&pairs, 0..) |*pair, index| pair.* = .{ @intCast(index), @intCast(index) };
+    for (&pairs, &allowed, 0..) |*pair, *value, index| {
+        value.* = @intCast(index);
+        pair.* = .{ value.*, value.* };
+    }
+    for (0..3) |_| _ = try builder.addVariable(0, &allowed);
     _ = try builder.addRelation(0, 0, &pairs);
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(1, 2, 0);
@@ -266,8 +311,8 @@ test "AC4 skips absent counters and rebuilds restored values after a failed hint
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
-    _ = try builder.addUniverse(2, null);
-    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addUniverse(3, null);
+    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1 });
     _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
     _ = try builder.addRelation(0, 0, &.{ .{ 0, 1 }, .{ 1, 0 }, .{ 1, 1 } });
     _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 } });
@@ -344,8 +389,8 @@ test "every observed propagation phase can be cancelled and reset without stale 
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
     defer builder.deinit();
-    _ = try builder.addUniverse(3, null);
-    for (0..3) |_| _ = try builder.addVariable(0, null);
+    _ = try builder.addUniverse(4, null);
+    for (0..3) |_| _ = try builder.addVariable(0, &.{ 0, 1, 2 });
     _ = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 2, 2 } });
     try builder.addBinary(0, 1, 0);
     try builder.addBinary(1, 2, 0);

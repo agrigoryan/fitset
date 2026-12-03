@@ -26,7 +26,9 @@ pub const Relation = struct {
     y: u32,
     forward: []u64,
     reverse: []u64,
-    universal: bool = false,
+    // In each direction, the largest number of target values that any row excludes.
+    forward_excluded: u32,
+    reverse_excluded: u32,
 };
 
 pub const Binary = struct {
@@ -236,26 +238,28 @@ pub const Model = struct {
             forward[@as(usize, pair[0]) * words(y_size) + pair[1] / 64] |= mask(pair[1]);
             reverse[@as(usize, pair[1]) * words(x_size) + pair[0] / 64] |= mask(pair[0]);
         }
-        // Pair lists may contain duplicates, so verify that every valid bit is set.
-        const stride = words(y_size);
-        const remainder: u6 = @truncate(y_size);
-        const last_mask = if (remainder == 0) std.math.maxInt(u64) else (@as(u64, 1) << remainder) - 1;
-        var universal = @as(u64, pairs.len) >= @as(u64, x_size) * y_size;
-        if (universal) for (forward, 0..) |bits, index| {
-            const expected = if (index % stride == stride - 1) last_mask else std.math.maxInt(u64);
-            if (bits != expected) {
-                universal = false;
-                break;
-            }
-        };
         try self.relations.append(self.allocator, .{
             .x = x,
             .y = y,
             .forward = forward,
             .reverse = reverse,
-            .universal = universal,
+            .forward_excluded = maxExcluded(forward, y_size),
+            .reverse_excluded = maxExcluded(reverse, x_size),
         });
         return @intCast(self.relations.items.len - 1);
+    }
+
+    fn maxExcluded(rows: []const u64, size: u32) u32 {
+        var minimum = size;
+        const stride = words(size);
+        var index: usize = 0;
+        while (index < rows.len) : (index += stride) {
+            var allowed: u32 = 0;
+            for (rows[index..][0..stride]) |bits| allowed += @popCount(bits);
+            minimum = @min(minimum, allowed);
+            if (minimum == 0) break;
+        }
+        return size - minimum;
     }
 
     /// Constrains variable IDs x/y using a relation with matching endpoint universes.
@@ -347,7 +351,8 @@ pub const Model = struct {
                 .y = relation.y,
                 .forward = forward,
                 .reverse = reverse,
-                .universal = relation.universal,
+                .forward_excluded = relation.forward_excluded,
+                .reverse_excluded = relation.reverse_excluded,
             });
         }
         try compiled.binaries.appendSlice(allocator, self.binaries.items);

@@ -77,12 +77,10 @@ fn prepared(solver: anytype) void {
 }
 
 pub fn beginArc(solver: anytype, relation: u32) void {
-    // Every source value is supported by any live target of a universal relation.
-    if (solver.model.relations.items[relation].universal and
-        solver.memory.cardinalities[solver.y] != 0)
-    {
-        return;
-    }
+    // A target too large to fit in any row's excluded set supports every value.
+    const rows = solver.model.relations.items[relation];
+    const excluded = if (solver.active % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
+    if (solver.memory.cardinalities[solver.y] > excluded) return;
     solver.value = 0;
     solver.word = 0;
     if (enabled and solver.options.propagation == .ac4) {
