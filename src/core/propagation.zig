@@ -62,6 +62,8 @@ pub const State = struct {
     support_bits: u64 = 0,
     support_word: usize = 0,
 
+    // Each statistic increments at most once per work tick and resets with
+    // work. The u64 work budget proves the unchecked increments do not wrap.
     support_checks: u64 = 0,
     cache_hits: u64 = 0,
     counter_updates: u64 = 0,
@@ -205,7 +207,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                 const support = solver.memory.propagation.supports[arc.offset + solver.value];
                 const target = solver.model.variables.items[solver.y];
                 if (model.has(solver.memory.domains[target.offset..][0..target.words], support)) {
-                    solver.propagation.cache_hits += 1;
+                    solver.propagation.cache_hits +%= 1;
                     solver.value += 1;
                     return;
                 }
@@ -221,7 +223,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             if (solver.word < target.words) {
                 const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
                 const supports = allowed & solver.memory.domains[target.offset + solver.word];
-                solver.propagation.support_checks += 1;
+                solver.propagation.support_checks +%= 1;
                 if (enabled and supports != 0 and solver.options.propagation == .cached) {
                     const arc = solver.memory.propagation.arcs[solver.active];
                     solver.memory.propagation.supports[arc.offset + solver.value] =

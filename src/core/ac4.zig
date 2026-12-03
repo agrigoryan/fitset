@@ -23,7 +23,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     solver.memory.domains[target.offset + solver.word];
                 solver.word += 1;
             } else {
-                state.rebuilds += 1;
+                state.rebuilds +%= 1;
                 state.total = 0;
                 solver.value = 0;
                 solver.word = 0;
@@ -47,7 +47,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
             const domain = solver.memory.domains[target.offset + solver.word];
             const total = state.total + @popCount(allowed & domain);
-            state.support_checks += 1;
+            state.support_checks +%= 1;
             solver.word += 1;
             if (solver.word == target.words) {
                 memory.supports[arc.offset + solver.value] = total;
@@ -105,7 +105,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
             const counter = &memory.supports[arc.offset + value];
             std.debug.assert(counter.* > 0);
             counter.* -= 1;
-            state.counter_updates += 1;
+            state.counter_updates +%= 1;
             if (state.support_bits == 0) solver.phase = .ac4_reverse;
         },
         .ac4_prune => {
