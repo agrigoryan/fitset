@@ -77,6 +77,7 @@ pub const Solver = struct {
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
     count_mask_word: usize = 0,
+    count_mask_end: usize = 0,
     count_mask: u64 = 0,
     count_position_ready: bool = false,
     count_min: u32 = 0,

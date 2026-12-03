@@ -1,3 +1,4 @@
+const std = @import("std");
 const model = @import("model.zig");
 const Phase = @import("solver.zig").Phase;
 
@@ -8,6 +9,8 @@ pub const Cache = struct {
     // Count propagation and weighted-degree selection may initialize independently.
     unassigned_epoch: u32 = 0,
     unassigned: u32 = 0,
+    dirty_first: u32 = std.math.maxInt(u32),
+    dirty_end: u32 = 0,
 };
 
 pub const ScopeWord = struct {
@@ -27,10 +30,13 @@ pub fn markDirty(solver: anytype, task: u32, position: u32) bool {
     if (cached.generation != solver.propagation.generation) return true;
     if (cached.min == cached.max) return false;
     const count = solver.model.counts.items[index];
-    const slot = &solver.memory.count_masks[count.cache_offset + position / 64];
+    const word = position / 64;
+    const slot = &solver.memory.count_masks[count.cache_offset + word];
     const bit = model.mask(position);
     if (slot.mixed & bit == 0) return false;
     slot.dirty |= bit;
+    entry.dirty_first = @min(entry.dirty_first, word);
+    entry.dirty_end = @max(entry.dirty_end, word + 1);
     return true;
 }
 
@@ -45,10 +51,17 @@ fn resetCursor(solver: anytype) void {
 }
 
 pub fn begin(solver: anytype, index: usize) void {
-    const cached = solver.memory.count_cache[index];
+    const entry = &solver.memory.count_cache[index];
+    const cached = entry.*;
     const reuse = cached.generation == solver.propagation.generation;
-    if (reuse and cached.min == cached.max) return;
+    if (reuse and (cached.min == cached.max or cached.dirty_end == 0)) return;
     resetCursor(solver);
+    if (reuse) {
+        solver.count_mask_word = cached.dirty_first;
+        solver.count_mask_end = cached.dirty_end;
+    }
+    entry.dirty_first = std.math.maxInt(u32);
+    entry.dirty_end = 0;
     solver.count_min = if (reuse) cached.min else 0;
     solver.count_max = if (reuse) cached.max else 0;
     solver.selection.unassigned = 0;
@@ -84,7 +97,7 @@ fn nextPosition(solver: anytype, masks: []ScopeWord, comptime dirty: bool) enum 
         solver.count_position_ready = true;
         return .ready;
     }
-    if (solver.count_mask_word == masks.len) return .done;
+    if (solver.count_mask_word == (if (dirty) solver.count_mask_end else masks.len)) return .done;
     const masks_word = &masks[solver.count_mask_word];
     if (dirty) {
         solver.count_mask = masks_word.dirty;
