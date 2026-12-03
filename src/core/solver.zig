@@ -455,15 +455,17 @@ pub const Solver = struct {
                 }
             },
             .seed_queue => {
-                if (self.cursor < compiled.tasks()) {
+                // The FIFO has exactly one spare slot beyond the task count.
+                if (self.cursor < self.memory.queue.len - 1) {
                     const task: u32 = @intCast(self.cursor);
+                    const pair = task / 2;
                     self.cursor += 1;
                     if (task % 64 == 0) self.memory.queued[task / 64] = 0;
-                    if (task < compiled.binaries.items.len * 2) {
+                    if (!@import("config").count or pair < compiled.binaries.items.len) {
                         if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready and task % 2 == 0) {
-                            self.memory.constraint_weights[task / 2] = 1;
+                            self.memory.constraint_weights[pair] = 1;
                         }
-                        const binary = compiled.binaries.items[task / 2];
+                        const binary = compiled.binaries.items[pair];
                         const target = if (task % 2 == 0) binary.y else binary.x;
                         const relation = compiled.relations.items[binary.relation];
                         const excluded = @import("propagation.zig").excludedBound(relation, task);
@@ -493,12 +495,13 @@ pub const Solver = struct {
                     return;
                 }
                 self.active = self.dequeue();
-                if (self.active >= compiled.binaries.items.len * 2) {
+                const pair = self.active / 2;
+                if (@import("config").count and pair >= compiled.binaries.items.len) {
                     @import("count.zig").begin(self, self.active - compiled.binaries.items.len * 2);
                     return;
                 }
 
-                const binary = compiled.binaries.items[self.active / 2];
+                const binary = compiled.binaries.items[pair];
                 self.x = if (self.active % 2 == 0) binary.x else binary.y;
                 self.y = if (self.active % 2 == 0) binary.y else binary.x;
                 @import("propagation.zig").beginArc(self, binary.relation);
@@ -506,13 +509,12 @@ pub const Solver = struct {
             .schedule => {
                 const incidence = self.cursor;
                 const task = compiled.incidence[incidence];
-                if (self.selection.invalidate_neighbors and task < compiled.binaries.items.len * 2) {
-                    @import("selection.zig").invalidateNeighbor(self, task);
-                }
                 self.cursor += 1;
                 if (self.cursor == self.schedule_end) self.phase = self.resume_phase;
-                if (@import("config").count and task >= compiled.binaries.items.len * 2) {
+                if (@import("config").count and task / 2 >= compiled.binaries.items.len) {
                     if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
+                } else if (self.selection.invalidate_neighbors) {
+                    @import("selection.zig").invalidateNeighbor(self, task);
                 }
                 self.enqueue(task);
             },
