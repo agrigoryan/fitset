@@ -279,9 +279,11 @@ pub const Solver = struct {
             return;
         }
         self.failures += 1;
-        // Domain expansion can resurrect values whose residue or counter was never written.
+        // Domain expansion invalidates supports and may make settled count domains mixed again.
         // Each increment consumes work, so the u64 work ceiling bounds the generation.
-        if (self.options.propagation != .ac3) self.propagation.generation += 1;
+        if (self.options.propagation != .ac3 or self.memory.settled_counts.len != 0) {
+            self.propagation.generation += 1;
+        }
         // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
         if (self.memory.degrees.len != 0) {
             self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
@@ -437,8 +439,11 @@ pub const Solver = struct {
                         const relation = compiled.relations.items[binary.relation];
                         const excluded = @import("propagation.zig").excludedBound(relation, task);
                         if (self.memory.cardinalities[target] > excluded) return;
-                    } else if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
-                        self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
+                    } else {
+                        self.memory.settled_counts[task - compiled.binaries.items.len * 2] = 0;
+                        if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
+                            self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
+                        }
                     }
                     // Root seeding overwrites every flag, regardless of prior runs.
                     self.memory.queue[self.qlen] = task;
@@ -464,6 +469,8 @@ pub const Solver = struct {
                 self.qlen -= 1;
                 self.memory.queued[self.active / 64] &= ~model.mask(self.active);
                 if (self.active >= compiled.binaries.items.len * 2) {
+                    const index = self.active - compiled.binaries.items.len * 2;
+                    if (self.memory.settled_counts[index] == self.propagation.generation) return;
                     self.count_index = 0;
                     self.count_candidates_len = 0;
                     self.count_min = 0;

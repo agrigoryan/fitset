@@ -3,7 +3,8 @@ const model = @import("model.zig");
 /// Advances one count-propagation primitive. Minimum counts definite members;
 /// maximum counts possible members, including those already definite.
 pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
-    const count = solver.model.counts.items[solver.active - solver.model.binaries.items.len * 2];
+    const index = solver.active - solver.model.binaries.items.len * 2;
+    const count = solver.model.counts.items[index];
     switch (phase) {
         .count_scan => {
             if (solver.count_index == count.scope.len) {
@@ -12,7 +13,8 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
                     return;
                 }
                 if (solver.count_min == solver.count_max) {
-                    // No mixed domains remain, so neither bound can tighten a word.
+                    // Shrinking a nonempty pure domain cannot change quota membership.
+                    solver.memory.settled_counts[index] = solver.propagation.generation;
                     solver.phase = .next_task;
                     return;
                 }
@@ -66,6 +68,7 @@ pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase)
         },
         .count_apply => {
             if (solver.count_index == solver.count_candidates_len) {
+                solver.memory.settled_counts[index] = solver.propagation.generation;
                 solver.phase = .next_task;
                 return;
             }
