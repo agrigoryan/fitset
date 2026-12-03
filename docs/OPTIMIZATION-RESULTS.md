@@ -193,3 +193,24 @@ C/C++ consumers passed. On a paired Wasm run against `8735378`, this later revis
 slower on roads and 28% faster on voxels. Both were still substantially faster than the original
 baseline (56% and 67% lower latency, respectively). The Wasm examples were not used to select
 native experiments.
+
+## Quota-heavy follow-up
+
+The `autoresearch/count-latency` branch starts at `1b41ab7`, after the general solver pass. Its
+separate native suite covers exact, sparse multiword, overlapping, mixed binary/count,
+contradictory, and propagation-only workloads. Each case uses two solver policy configurations
+and three seeds. The harness verifies result signatures and search counters against the pinned
+baseline, and checks deterministic work and assignments at quanta 1, 23 and 4096.
+
+At `d02a9ce`, the paired geometric mean fell from 22.1 µs to 7.3 µs (67% lower). The original
+binary-heavy matrix stayed within its regression guard. In an independent 100-seed run of the
+existing native WFC benchmark, the exact-quota case was 53% faster at `a25b78f` than at the start
+of the quota pass. This includes the ctypes and incremental initialization overhead, but not
+model construction. Static and shared C/C++ consumers passed.
+
+Count propagators now reclassify only changed members whose domains still straddle the quota
+membership set. Bounds stay conservative while unclassified changes cannot make an inequality
+tight; the FIFO order is preserved for tasks that could prune. Undo invalidates cached bounds.
+Weighted-degree selection also caches scope activity and invalidates the last affected candidate
+when a quota changes from active to inactive. Both C and Zig callers continue to obtain the exact
+workspace size through the existing query.
