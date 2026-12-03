@@ -8,7 +8,7 @@ const engine = await Fitset.create(
 
 for (const vector of JSON.parse(readFileSync("zig-out/vectors.json"))) {
   const model = engine.compile(vector.model);
-  for (const quantum of [1, 7, 257]) {
+  for (const quantum of [1, 7, 257, 0xffff_ffff_ffff_ffffn]) {
     const solver = engine.createSolver(model, {
       seed: BigInt(vector.seed),
       flags: 3,
@@ -30,5 +30,5 @@ for (const vector of JSON.parse(readFileSync("zig-out/vectors.json"))) {
 engine.dispose();
 
 console.log(
-  "40 native/Wasm vectors x 3 quanta: solution, state and work match",
+  "40 native/Wasm vectors x 4 quanta: solution, state and work match",
 );
