@@ -299,6 +299,37 @@ test "sparse revision skips empty words without crossing a word per tick" {
     }
 }
 
+test "cold AC4 uses inverse rows when the target is much smaller" {
+    if (!@import("config").advanced_propagation) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(8, null);
+    _ = try builder.addVariable(0, null);
+    _ = try builder.addVariable(0, &.{ 0, 2, 4 });
+    var pairs: [8][2]u32 = undefined;
+    for (&pairs, 0..) |*pair, value| pair.* = .{ @intCast(value), @intCast((value % 3) * 2) };
+    _ = try builder.addRelation(0, 0, &pairs);
+    try builder.addBinary(0, 1, 0);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .mode = .propagate, .propagation = .ac4 };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    while (solver.state == .running and solver.phase != .arc_inverse_union) _ = solver.step(1);
+    try std.testing.expectEqual(.arc_inverse_union, solver.phase);
+    try std.testing.expectEqual(@as(u32, 0), solver.active);
+    try std.testing.expectEqual(@as(u64, 3), solver.step(3));
+    try std.testing.expectEqual(.next_task, solver.phase);
+    try std.testing.expect(!solver.propagation.ready);
+    try std.testing.expectEqual(@as(u64, 3), solver.propagation.support_checks);
+    // The reverse direction has a larger target and uses ordinary counters.
+    try finish(solver, 1);
+    try std.testing.expectEqual(.stable, solver.state);
+    try std.testing.expectEqual(@as(u64, 1), solver.propagation.rebuilds);
+    try std.testing.expectEqualSlices(u64, &.{ 255, 21 }, solver.memory.domains);
+}
+
 test "AC4 retires current counters when a one-word target shrinks to two values" {
     if (!@import("config").advanced_propagation) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
