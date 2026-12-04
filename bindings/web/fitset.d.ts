@@ -123,6 +123,8 @@ export class Fitset {
     seed?: number | bigint,
   ): void;
 
+  /** Continue a solved complete search. Copy values before calling; limits are cumulative. */
+  next(solver: Solver): void;
   cancel(solver: Solver): void;
 
   disposeSolver(solver: Solver): void;

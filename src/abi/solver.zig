@@ -135,6 +135,12 @@ pub fn fitset_step(pointer: ?*solver.Solver, quantum: u64, used: ?*u64) callconv
     return 0;
 }
 
+pub fn fitset_next(pointer: ?*solver.Solver) callconv(.c) u32 {
+    const instance = pointer orelse return api.status(error.InvalidArgument);
+    instance.next() catch |err| return api.status(err);
+    return 0;
+}
+
 pub fn fitset_cancel(pointer: ?*solver.Solver) callconv(.c) u32 {
     const instance = pointer orelse return api.status(error.InvalidArgument);
     instance.cancel();

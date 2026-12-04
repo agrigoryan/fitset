@@ -189,6 +189,23 @@ pub const Solver = struct {
         return used;
     }
 
+    /// After a complete-mode solution, continue the same search with step.
+    /// The previous assignment is no longer readable, and budgets and history
+    /// are cumulative. With no decisions to undo, exhaustion is immediate.
+    pub fn next(self: *Solver) error{BadState}!void {
+        if (self.state != .solved or self.options.mode != .complete) return error.BadState;
+        if (self.frame_len == 0) {
+            self.state = .unsat;
+            return;
+        }
+        // A validated leaf has an empty queue. Retire caches before restoring
+        // its parent, without teaching the search that this leaf was a failure.
+        std.debug.assert(self.qhead == self.qtail);
+        self.invalidateForUndo();
+        self.phase = .restore;
+        self.state = .running;
+    }
+
     /// Replaces root restrictions and restarts search. Inputs must not alias the workspace;
     /// invalid input or insufficient capacity leaves this solver unchanged.
     pub fn reset(self: *Solver, inputs: []const @import("reset.zig").Input, seed: u64) !void {
@@ -210,8 +227,8 @@ pub const Solver = struct {
         const bit = model.mask(task);
         if (flags.* & bit != 0) return;
         const tail = self.qtail;
-        const next = tail + 1;
-        self.qtail = if (next == self.memory.queue.len) 0 else next;
+        const next_tail = tail + 1;
+        self.qtail = if (next_tail == self.memory.queue.len) 0 else next_tail;
         std.debug.assert(self.qtail != self.qhead);
         self.memory.queue[tail] = task;
         flags.* |= bit;
@@ -219,8 +236,8 @@ pub const Solver = struct {
 
     inline fn dequeue(self: *Solver) u32 {
         const task = self.memory.queue[self.qhead];
-        const next = self.qhead + 1;
-        self.qhead = if (next == self.memory.queue.len) 0 else next;
+        const next_head = self.qhead + 1;
+        self.qhead = if (next_head == self.memory.queue.len) 0 else next_head;
         self.memory.queued[task / 64] &= ~model.mask(task);
         return task;
     }
@@ -313,15 +330,7 @@ pub const Solver = struct {
             return;
         }
         self.failures += 1;
-        // Domain expansion invalidates supports and may make settled count domains mixed again.
-        // Each increment consumes work, so the u64 work ceiling bounds the generation.
-        if (self.options.propagation != .ac3 or self.memory.count_cache.len != 0) {
-            self.propagation.generation += 1;
-        }
-        // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
-        if (self.memory.degrees.len != 0 or self.memory.count_cache.len != 0) {
-            self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
-        }
+        self.invalidateForUndo();
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;
@@ -339,6 +348,18 @@ pub const Solver = struct {
             return;
         }
         self.phase = .clear_queue;
+    }
+
+    inline fn invalidateForUndo(self: *Solver) void {
+        // Each invalidation follows a distinct failure or solution-validation
+        // tick, after initialization. The u64 work ceiling bounds the epoch.
+        if (self.options.propagation != .ac3 or self.memory.count_cache.len != 0) {
+            self.propagation.generation += 1;
+        }
+        // Stop caching degrees instead of wrapping the compact epoch.
+        if (self.memory.degrees.len != 0 or self.memory.count_cache.len != 0) {
+            self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
+        }
     }
 
     inline fn tick(self: *Solver) void {

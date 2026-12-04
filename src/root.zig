@@ -19,6 +19,7 @@ test {
     _ = @import("core/lifecycle_test.zig");
     _ = @import("core/selection_test.zig");
     _ = @import("core/propagation_test.zig");
+    _ = @import("core/enumeration_test.zig");
     _ = solver;
     _ = model;
     _ = storage;

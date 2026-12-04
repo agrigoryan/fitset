@@ -169,6 +169,7 @@ enum {
     FITSET_CAP_COUNT = 4,
     FITSET_CAP_CACHED_SUPPORTS = 8,
     FITSET_CAP_AC4 = 16,
+    FITSET_CAP_ENUMERATION = 32,
 };
 
 FITSET_API void FITSET_CALL fitset_options_default(fitset_options *out);
@@ -185,6 +186,14 @@ FITSET_API uint32_t FITSET_CALL fitset_solver_init(const fitset_model *model,
 /* No allocation in step. Model/workspace outlive solver; same-solver calls never overlap. */
 FITSET_API uint32_t FITSET_CALL fitset_step(
     fitset_solver *solver, uint64_t quantum, uint64_t *consumed);
+
+/* Requires FITSET_SOLVED in FITSET_COMPLETE mode; otherwise BAD_STATE. Copy the
+ * solution first: on success it is no longer readable. Changes state to RUNNING
+ * (continue with fitset_step) or directly to UNSAT if no decisions need undoing.
+ * No allocation, callbacks, or search work in this call. Budgets and search
+ * counters are cumulative until fitset_reset. UNSAT means no more solutions;
+ * a limit or cancellation does not prove exhaustion. Requires FITSET_CAP_ENUMERATION. */
+FITSET_API uint32_t FITSET_CALL fitset_next(fitset_solver *solver);
 
 FITSET_API uint32_t FITSET_CALL fitset_cancel(fitset_solver *solver);
 

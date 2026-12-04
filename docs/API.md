@@ -20,7 +20,7 @@ Builders and solvers each have one owner. Never overlap calls on a solver, inclu
 | `RUNNING` | More work remains |
 | `STABLE` | Propagation fixed point with unresolved variables |
 | `SOLVED` | Complete assignment checked against every posted constraint |
-| `UNSAT` | Root contradiction or complete search exhaustion |
+| `UNSAT` | Root contradiction or complete search exhaustion; after enumeration, no more solutions |
 | `ATTEMPT_FAILED` | Greedy choice failed with no retry allowance |
 | `LIMIT_REACHED` | Work, decision or finite retry budget exhausted |
 | `RESOURCE_LIMIT` | Trail/frame capacity exhausted |
@@ -77,6 +77,38 @@ are incremental inside `step`. Build with `-Dadvanced-propagation=false` to omit
 engines; their flags then return `UNSUPPORTED_FEATURE`. Capability bits
 `FITSET_CAP_CACHED_SUPPORTS` and `FITSET_CAP_AC4` advertise their availability. Default builds
 include them, but the default runtime policy remains AC-3.
+
+## Enumerating solutions
+
+```c
+uint32_t fitset_next(fitset_solver *solver);
+```
+
+Use `FITSET_COMPLETE`. Step until `FITSET_SOLVED`, copy the assignment with
+`fitset_read_values`, then call `fitset_next` and step again. On `FITSET_OK`, the previous
+assignment is no longer readable. The solver becomes `FITSET_RUNNING`, or goes directly to
+`FITSET_UNSAT` if the solution did not require a decision. `fitset_next` does not allocate,
+call the host, or consume work; restoration and further search run in bounded `fitset_step`
+quanta. Calling it in any other state or mode returns `FITSET_BAD_STATE` without changing
+state. A null solver returns `FITSET_INVALID_ARGUMENT`.
+
+This walks the remaining branches of the same search, keeping root restrictions, the RNG and
+search history. A solution is not counted as a failure. Each assignment is produced exactly
+once if the search runs to exhaustion. The order is deterministic for a fixed model, options,
+restrictions and seed, regardless of step quantum. It need not match a series of solves with
+new restrictions. Counts and all supported propagation policies can be used.
+
+Work and decision limits, metrics, and workspace capacities apply to the whole run. They do
+not reset between solutions. `FITSET_UNSAT` means enumeration is complete, including an empty
+list if nothing was found. `FITSET_LIMIT_REACHED` (for example, `FITSET_REASON_WORK`),
+`FITSET_RESOURCE_LIMIT`, and cancellation leave the list incomplete. To distinguish exactly N
+solutions from more than N, keep the first N and request one more: another `SOLVED` proves the
+cap was exceeded, `UNSAT` proves completeness, and a limit or cancellation is inconclusive.
+Use `fitset_reset` to start a fresh enumeration with a fresh budget.
+
+`FITSET_CAP_ENUMERATION` (mask `0x20`) advertises the new symbol in every profile; ABI major 1 and
+existing struct layouts are unchanged. Zig exposes `Solver.next()` and JavaScript exposes
+`Fitset.next(solver)` with the same lifecycle.
 
 ## Preparation, reset and queries
 

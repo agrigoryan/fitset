@@ -569,6 +569,13 @@ export class Fitset {
     });
   }
 
+  /** Continue a solved complete search; inspect metrics or call step afterward. */
+  next(solver) {
+    const { pointer } = this.#solver(solver);
+    if (!this.#exports.fitset_next) check(3); // UNSUPPORTED_FEATURE on older Wasm builds.
+    check(this.#exports.fitset_next(pointer));
+  }
+
   cancel(solver) {
     check(this.#exports.fitset_cancel(this.#solver(solver).pointer));
   }

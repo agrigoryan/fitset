@@ -36,6 +36,23 @@ pub fn build(b: *std.Build) void {
     const benchmark = b.addExecutable(.{ .name = "fitset-benchmark", .root_module = benchmark_module });
     b.step("benchmark", "Run native solver timings and separate phase profiles (JSONL on stderr)")
         .dependOn(&b.addRunArtifact(benchmark).step);
+
+    const enumeration_step = b.step("benchmark-enumeration", "Compare restart and resumable enumeration (-Dprofile=wfc-count)");
+    if (settings.profile == .@"wfc-count") {
+        const enumeration_module = b.createModule(.{
+            .root_source_file = b.path("bench/enumeration.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        enumeration_module.addImport("fitset", module);
+        const enumeration = b.addExecutable(.{ .name = "fitset-benchmark-enumeration", .root_module = enumeration_module });
+        const run = b.addRunArtifact(enumeration);
+        run.has_side_effects = true;
+        enumeration_step.dependOn(&run.step);
+    } else {
+        enumeration_step.dependOn(&b.addFail("benchmark-enumeration requires -Dprofile=wfc-count").step);
+    }
+
     const library = native.add(b, target, settings, if (shared) .dynamic else .static, archive_tool);
     native.install(b, b.getInstallStep(), library, settings, "");
     const example_library = if (shared)

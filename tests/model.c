@@ -83,6 +83,7 @@ static void check_policies(const fitset_allocator *allocator) {
         assert(workspace);
         fitset_solver *solver = NULL;
         assert(!fitset_solver_init(model, &options, workspace, bytes, &solver));
+        assert(fitset_next(solver) == FITSET_BAD_STATE);
         const fitset_hint hints[] = {{0, 64}, {1, 64}};
         assert(!fitset_set_hints(solver, hints, 2));
         assert(fitset_set_hints(solver, NULL, 1) == FITSET_INVALID_ARGUMENT);
@@ -104,6 +105,31 @@ static void check_policies(const fitset_allocator *allocator) {
             assert(!fitset_read_values(solver, 0, 2, values, 2, &required));
             assert(values[0] == (run == 1 ? 0 : 64));
             assert(values[1] == (run == 1 ? 64 : 0));
+            if (run < 2) {
+                const uint64_t solved_work = metrics.work;
+                assert(!fitset_next(solver));
+                assert(!fitset_metrics(solver, &metrics));
+                assert(metrics.work == solved_work);
+                assert(metrics.state == (run ? FITSET_UNSAT : FITSET_RUNNING));
+                assert(fitset_read_values(solver, 0, 2, values, 2, &required) == FITSET_BAD_STATE);
+                if (!run) {
+                    uint64_t used;
+                    do {
+                        assert(!fitset_step(solver, 1, &used));
+                        assert(used == 1);
+                        assert(!fitset_metrics(solver, &metrics));
+                    } while (metrics.state == FITSET_RUNNING);
+                    assert(metrics.state == FITSET_SOLVED && metrics.work > solved_work);
+                    assert(!fitset_read_values(solver, 0, 2, values, 2, &required));
+                    assert(values[0] == 0 && values[1] == 64);
+                    assert(!fitset_next(solver));
+                    assert(!fitset_step(solver, 1000, &used));
+                    assert(!fitset_metrics(solver, &metrics));
+                    assert(metrics.state == FITSET_UNSAT && metrics.failures == 0);
+                }
+                assert(fitset_next(solver) == FITSET_BAD_STATE);
+                assert(live_allocations == before);
+            }
             const fitset_restriction pin = {0, 0, 1};
             const uint32_t value = 0;
             assert(!fitset_reset(solver,
@@ -120,6 +146,8 @@ static void check_policies(const fitset_allocator *allocator) {
 }
 
 int main(void) {
+    assert(fitset_capabilities() & FITSET_CAP_ENUMERATION);
+    assert(fitset_next(NULL) == FITSET_INVALID_ARGUMENT);
     fitset_allocator allocator = {NULL, allocate, release};
     fitset_builder *builder = NULL;
     fitset_model *model = NULL;
@@ -154,6 +182,7 @@ int main(void) {
     assert(!fitset_cancel(solver));
     assert(!fitset_metrics(solver, &metrics));
     assert(metrics.state == FITSET_CANCELLED);
+    assert(fitset_next(solver) == FITSET_BAD_STATE);
     assert(!fitset_reset(solver, 0, 0, 0, 0, 42));
     const unsigned before = live_allocations;
     do {

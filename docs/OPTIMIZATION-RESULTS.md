@@ -216,3 +216,34 @@ tight; the FIFO order is preserved for tasks that could prune. Undo invalidates 
 Weighted-degree selection also caches scope activity and invalidates the last affected candidate
 when a quota changes from active to inactive. Both C and Zig callers continue to obtain the exact
 workspace size through the existing query.
+
+## All-solutions enumeration
+
+`fitset_next` resumes a complete search at a solved leaf. The comparison below uses eight
+5×5 ternary fixtures with exact row and column quotas per value and 3–12 fixed cells. The
+restart baseline partitions on the first differing free square, as in The Missing Coast's
+shim, and runs on the same solver core. Both methods include reset and copying assignments.
+The timed job ends at exhaustion or the 97th solution (one lookahead for a cap of 96).
+
+Apple M4 Pro, Zig 0.16.0, ReleaseSafe `wfc-count`. These are medians over three runs of the
+benchmark; each run collects eleven batches per method. Throughput includes lookahead.
+
+| Fixture | Outcome | Restart µs/job | Continue µs/job | Restart solutions/s | Continue solutions/s |
+|---|---|---:|---:|---:|---:|
+| balanced-3 | Over cap | 1,255.38 | 169.07 | 77,268 | 573,727 |
+| varied-4 | 43 solutions | 775.11 | 76.53 | 55,476 | 561,871 |
+| varied-5 | Over cap | 1,029.03 | 161.48 | 94,264 | 600,694 |
+| balanced-6 | 85 solutions | 1,178.45 | 150.93 | 72,129 | 563,160 |
+| exact-cap-7 | 96 solutions | 1,234.09 | 165.74 | 77,790 | 579,231 |
+| unsat-7 | No solutions | 3.49 | 3.54 | 0 | 0 |
+| balanced-8 | 6 solutions | 102.20 | 10.44 | 58,706 | 574,988 |
+| unique-12 | 1 solution | 11.91 | 2.37 | 83,977 | 421,763 |
+
+Across one job per fixture, average latency went from **698.7 to 92.5 µs** (7.55×), and
+throughput from **76,000 to 574,000 solutions/s**. Work fell from 1,440,418 to 214,503
+units. These are synthetic fixture results, not end-to-end game timings. Exhausted
+solution sets matched; capped runs can return different subsets because their search order differs.
+
+```sh
+scripts/zig build benchmark-enumeration --release=safe -Dprofile=wfc-count
+```

@@ -4,6 +4,7 @@ import { Fitset, State } from "../bindings/web/fitset.mjs";
 
 const wasm = readFileSync(process.env.FITSET_WASM ?? "zig-out/bin/fitset.wasm");
 const engine = await Fitset.create(wasm);
+assert(engine.capabilities & 32);
 const input = {
   universes: [{ size: 2 }],
   variables: [{ universe: 0 }, { universe: 0 }],
@@ -161,10 +162,21 @@ if (quotaEngine.capabilities & 4) {
     result = quotaEngine.step(quotaSolver, 7);
   } while (result.state === State.RUNNING);
   assert.equal(result.state, State.SOLVED);
-  assert.equal(
-    [...quotaEngine.values(quotaSolver)].filter((value) => value === 1).length,
-    2,
-  );
+  const solutions = new Set();
+  while (result.state === State.SOLVED) {
+    const values = [...quotaEngine.values(quotaSolver)];
+    assert.equal(values.filter((value) => value === 1).length, 2);
+    assert(!solutions.has(values.join()));
+    solutions.add(values.join());
+    quotaEngine.next(quotaSolver);
+    assert.throws(() => quotaEngine.values(quotaSolver), (error) => error.code === 6);
+    do {
+      result = quotaEngine.step(quotaSolver, 7);
+    } while (result.state === State.RUNNING);
+  }
+  assert.equal(result.state, State.UNSAT);
+  assert.equal(solutions.size, 6);
+  assert.throws(() => quotaEngine.next(quotaSolver), (error) => error.code === 6);
 }
 quotaEngine.dispose();
 console.log("Wrapper invalid input/OOM recovery and enabled WFC quotas: PASS");

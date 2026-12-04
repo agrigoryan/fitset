@@ -535,6 +535,35 @@ test "undo invalidates AC4 and cached supports remain safe after failed hints" {
         try std.testing.expect(solver.failures > 0);
         try std.testing.expect(solver.memory.assignment[0] > 0);
         if (policy == .ac4) try std.testing.expect(solver.propagation.rebuilds > 6);
+
+        // For x > 0, y and z must either both be zero or both be positive.
+        // In particular undo must not reuse the AC4 snapshot of a previous leaf.
+        var expected: u64 = 0;
+        for (1..4) |x| {
+            for (0..4) |y| {
+                for (0..4) |z| {
+                    if ((y == 0) == (z == 0)) expected |= @as(u64, 1) << @intCast(x * 16 + y * 4 + z);
+                }
+            }
+        }
+        var found: u64 = 0;
+        while (solver.state == .solved) {
+            const values = solver.memory.assignment;
+            for (values) |value| try std.testing.expect(value <= 3);
+            const index = values[0] * 16 + values[1] * 4 + values[2];
+            const bit = @as(u64, 1) << @intCast(index);
+            try std.testing.expect(found & bit == 0);
+            found |= bit;
+            const failures = solver.failures;
+            const generation = solver.propagation.generation;
+            try solver.next();
+            try std.testing.expectEqual(failures, solver.failures);
+            try std.testing.expectEqual(generation + 1, solver.propagation.generation);
+            try finish(solver, 1);
+        }
+        try std.testing.expectEqual(.unsat, solver.state);
+        try std.testing.expectEqual(expected, found);
+
         try solver.reset(&.{.{ .variable = 0, .values = &.{0} }}, 42);
         try finish(solver, 7);
         try std.testing.expectEqual(.unsat, solver.state);
