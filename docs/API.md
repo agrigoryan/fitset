@@ -59,12 +59,21 @@ The size query includes all extra arrays. Let A be the number of directed binary
 of their source universe sizes, and W the sum of their target domain word counts. Cached AC-3 adds
 S u32 residues and A metadata records. AC-4 adds S u32 counters, W u64 snapshots and A metadata
 records. Metadata stores two native-size offsets and a u64 generation; alignment is platform
-dependent. Dom/wdeg adds one u32 per binary/count constraint; hints add one u32 per variable.
-Last-conflict uses constant-size state. Solver header and padding are included in the query.
+dependent. Every solver reserves a u64 bitset word per group of up to 64 variables to track
+non-singleton domains. Dom/wdeg adds one u32 per binary/count constraint and eight degree-cache
+bytes per variable. On models spanning multiple groups,
+deterministic variable selection caches one winner per group: two u32 fields for MRV, or three
+u32 fields and a u64 for dom/wdeg. Hints add one u32 per variable.
+Last-conflict uses constant-size state. For count propagation, workspace includes a bounds
+record and two bitsets per count scope. They track still-mixed domains and domains to reclassify.
+Undo invalidates the bounds record. Solver header and padding are included in the query.
 
-AC-4 counters are rebuilt lazily after backtracking; no counter undo trail is reserved. Cached
-supports are checked against the current domain before reuse. Both reset safely and perform all
-scans incrementally inside `step`. Build with `-Dadvanced-propagation=false` to omit the advanced
+AC-4 counters and cached supports are populated lazily; no support undo trail is reserved.
+Cached supports are checked against the current domain before reuse. A domain expansion retires
+the current generation before restored values can use either cache. Every policy can skip binary
+revision if the target cardinality alone guarantees a support. If a singleton target does not
+already have current AC-4 counters, its inverse relation row gives the support mask. All scans
+are incremental inside `step`. Build with `-Dadvanced-propagation=false` to omit the advanced
 engines; their flags then return `UNSUPPORTED_FEATURE`. Capability bits
 `FITSET_CAP_CACHED_SUPPORTS` and `FITSET_CAP_AC4` advertise their availability. Default builds
 include them, but the default runtime policy remains AC-3.

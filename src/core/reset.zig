@@ -53,13 +53,21 @@ pub fn reset(solver: anytype, inputs: []const Input, seed: u64) !void {
 }
 
 /// Applies copied restrictions one value/word per tick, without undo trail entries.
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .restrict_start => {
             if (solver.cursor == solver.restriction_len) {
                 solver.cursor = 0;
-                solver.clear_next = .seed_queue;
-                solver.phase = .clear_queue;
+                solver.qhead = 0;
+                solver.qtail = 0;
+                // Empty count scopes do not participate in any variable's incidence.
+                if (!solver.root_all_supported or solver.model.counts.items.len != 0) {
+                    solver.phase = .seed_queue;
+                } else if (solver.memory.constraint_weights.len != 0 and !solver.selection.weights_ready) {
+                    solver.phase = .seed_weights;
+                } else {
+                    solver.phase = .seed_empty_queue;
+                }
                 solver.domains_ready = true;
                 return;
             }
@@ -85,7 +93,8 @@ pub fn tick(solver: anytype) void {
             const old = solver.memory.domains[word_index];
             const bits = old & solver.restrict_bits;
             solver.memory.domains[word_index] = bits;
-            solver.memory.cardinalities[restriction.variable] -= @popCount(old) - @popCount(bits);
+            const cardinality = solver.updateCardinality(restriction.variable, word_index, old, bits, false);
+            solver.root_all_supported = solver.root_all_supported and cardinality > variable.safe_above;
             solver.word += 1;
             if (solver.word == variable.words) {
                 solver.cursor += 1;

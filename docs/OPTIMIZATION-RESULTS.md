@@ -152,3 +152,67 @@ scripts/zig build benchmark --release=safe -Dprofile=wfc-count 2> native.jsonl
 Use the commands in [the original study](./PERFORMANCE.md#reproduce) for WFC/Wasm
 measurements, rebuilding the selected artifact first. Qualification runs through
 `python3 scripts/qualify.py`; installed consumers through `python3 scripts/ci-consumers.py`.
+
+## Follow-up: repeated solve latency
+
+A later search on `autoresearch/solver-latency` compared against `7185e5b`, which already contains
+all three milestones above. The unchanged 42-case native matrix measures reset plus solve, not
+model construction or workspace allocation. At `54bb5e1`, paired ReleaseSafe measurements on this
+Apple Silicon host gave a normalized geometric mean of 17.2 µs versus the 396.5 µs starting scale
+(95.7% lower). This is a synthetic workload result, not an application-wide speedup. A final
+verification used the same pinned Zig 0.16.0 compiler in both worktrees.
+
+The largest changes avoid work rather than changing search policy: skip arcs when the target
+cardinality exceeds every row's excluded-set size; intersect against the inverse relation row
+for singleton supports; reuse deterministic best candidates in unchanged variable blocks; and
+avoid repeated phase dispatch. Weighted-degree caching accounts for assignment and undo; random
+variable ties keep their original draw order. The size query includes the new caches. Summed
+workspace across the matrix grew by about 0.1%; the relative change depends on the model and
+its configured trail and frame capacities.
+
+Independent measurements (Wasm and C ABI at `8735378`; asymmetric CSPs at `54bb5e1`):
+
+| Held-out measurement | Observed latency reduction |
+| --- | ---: |
+| Roads model, Wasm/V8 reset plus solve | 65% |
+| Voxels model, Wasm/V8 reset plus solve | 55% |
+| Six C ABI workloads, 100 seeds each | 21–60% |
+| Three seeded asymmetric CSP families, ReleaseSafe | 50–80% |
+| Same asymmetric families, ReleaseFast | 36–72% |
+
+The C ABI runs include weighted draws, exact quotas, contradictory pins and greedy retries.
+The generated CSP runs vary domain widths and densities, use both search heuristics and all
+three propagation policies, and compare assignments and search counters across two quanta.
+The Wasm runs exclude rendering. The full 152-command qualification matrix and the AC3-only
+native test passed. Work totals can decrease as primitives are eliminated; work and search
+results are still deterministic across quanta within a build.
+
+At `253bc34`, a fresh native run measured 15.9 µs on the same normalized scale. Compared
+with the original baseline, the six C ABI cases were 26–71% faster; installed static and shared
+C/C++ consumers passed. On a paired Wasm run against `8735378`, this later revision was 26%
+slower on roads and 28% faster on voxels. Both were still substantially faster than the original
+baseline (56% and 67% lower latency, respectively). The Wasm examples were not used to select
+native experiments.
+
+## Quota-heavy follow-up
+
+The `autoresearch/count-latency` branch starts at `1b41ab7`, after the general solver pass. Its
+separate native suite covers exact, sparse multiword, overlapping, mixed binary/count,
+contradictory, and propagation-only workloads. Each case uses two solver policy configurations
+and three seeds. The harness verifies result signatures and search counters against the pinned
+baseline, and checks deterministic work and assignments at quanta 1, 23 and 4096.
+
+At `9d80ae1`, a recheck measured a paired geometric mean of 6.6 µs versus 22.1 µs (70% lower).
+The original binary-heavy matrix stayed within its regression guard. In an independent 100-seed
+run of the existing native WFC benchmark, the exact-quota case took 53% less time than at the
+start of the quota pass. Three more holdouts with shuffled overlapping scopes, unequal weights,
+and mixed binary constraints improved 17–53% across ReleaseSafe and ReleaseFast. Assignments and
+search counters matched the reference. These native holdouts include ctypes and incremental
+initialization overhead, but not model construction. Static and shared C/C++ consumers passed.
+
+Count propagators now reclassify only changed members whose domains still straddle the quota
+membership set. Bounds stay conservative while unclassified changes cannot make an inequality
+tight; the FIFO order is preserved for tasks that could prune. Undo invalidates cached bounds.
+Weighted-degree selection also caches scope activity and invalidates the last affected candidate
+when a quota changes from active to inactive. Both C and Zig callers continue to obtain the exact
+workspace size through the existing query.

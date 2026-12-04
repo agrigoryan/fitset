@@ -47,8 +47,20 @@ pub const Storage = struct {
     }
 };
 
+const Ac4Binding = struct {
+    arc: *Arc,
+    source: *const model.Variable,
+    target: *const model.Variable,
+    size: u32,
+    rows: []const u64,
+    reverse: []const u64,
+};
+
 pub const State = struct {
+    // Bound when entering an AC4 revision; no cached metadata on singleton or AC3 paths.
+    ac4: Ac4Binding = undefined,
     ready: bool = false,
+    trust_residues: bool = false,
     generation: u64 = 1,
     arc_index: usize = 0,
     value_offset: usize = 0,
@@ -60,39 +72,110 @@ pub const State = struct {
     reverse_word: usize = 0,
     support_bits: u64 = 0,
     support_word: usize = 0,
+    inverse_values: u64 = 0,
+    inverse_supported: u64 = 0,
+    inverse_offset: usize = 0,
+    inverse_rows: []const u64 = &.{},
 
+    // Each statistic increments at most once per work tick and resets with
+    // work. The u64 work budget proves the unchecked increments do not wrap.
     support_checks: u64 = 0,
     cache_hits: u64 = 0,
     counter_updates: u64 = 0,
     rebuilds: u64 = 0,
 };
 
-fn prepared(solver: anytype) void {
-    solver.propagation.ready = true;
-    solver.cursor = 0;
-    solver.phase = if (solver.memory.constraint_weights.len > 0 and !solver.selection.weights_ready)
-        .init_weights
-    else
-        .restrict_start;
+pub fn excludedBound(rows: model.Relation, task: usize) u32 {
+    return if (task % 2 == 0) rows.forward_excluded else rows.reverse_excluded;
 }
 
-pub fn beginArc(solver: anytype) void {
+pub fn beginArc(solver: anytype, relation: u32) void {
+    // A target too large to fit in any row's excluded set supports every value.
+    const rows = solver.model.relations.items[relation];
+    const cardinality = solver.memory.cardinalities[solver.y];
+    if (cardinality > excludedBound(rows, solver.active)) return;
     solver.value = 0;
     solver.word = 0;
-    if (enabled and solver.options.propagation == .ac4) {
-        const arc = solver.memory.propagation.arcs[solver.active];
-        solver.phase = if (arc.generation == solver.propagation.generation)
-            .ac4_diff
-        else
-            .ac4_snapshot;
+    const state = &solver.propagation;
+    const policy = if (enabled) solver.options.propagation else .ac3;
+    const counter_arc = if (policy == .ac4 and state.ready) &solver.memory.propagation.arcs[solver.active] else null;
+    const current = if (counter_arc) |arc| arc.generation == state.generation else false;
+    // A cold singleton target cannot shrink without failing. Undo invalidates
+    // snapshots before any target grows, so skip counter or residue setup here.
+    if (cardinality == 1 and !current) {
+        beginSingleton(solver);
+        return;
+    }
+    if (cardinality > 1 and solver.x != solver.y) {
+        const target = solver.model.variables.items[solver.y];
+        if (target.words == 1) {
+            const source_card = solver.memory.cardinalities[solver.x];
+            if (source_card == 1 and !current) {
+                const witness = solver.memory.assignment[solver.x];
+                if (witness != std.math.maxInt(u32)) {
+                    solver.value = witness;
+                    solver.phase = .arc_single_source;
+                    return;
+                }
+            }
+            // Ordinary revision visits at least one support row per live source
+            // value. For a cold AC4 arc, bypass a counter build only when the
+            // inverse side clearly has fewer live rows (or the target is a pair).
+            const use_inverse = cardinality == 2 or if (policy == .ac4)
+                !current and cardinality <= source_card / 2
+            else
+                cardinality <= source_card;
+            if (use_inverse) {
+                const source = solver.model.variables.items[solver.x];
+                if (source.words == 1) {
+                    // A pair cannot grow within this generation, so retire its counters.
+                    if (cardinality == 2) {
+                        if (counter_arc) |arc| arc.generation = 0;
+                    }
+                    state.inverse_values = solver.memory.domains[target.offset];
+                    state.inverse_supported = 0;
+                    state.inverse_offset = source.offset;
+                    state.inverse_rows = if (solver.active % 2 == 0) rows.reverse else rows.forward;
+                    solver.phase = .arc_inverse_union;
+                    return;
+                }
+            }
+        }
+    }
+    if (policy != .ac3 and !state.ready) {
+        solver.phase = .init_propagation;
+    } else if (counter_arc) |arc| {
+        const source = &solver.model.variables.items[solver.x];
+        const forward = solver.active % 2 == 0;
+        state.ac4 = .{
+            .arc = arc,
+            .source = source,
+            .target = &solver.model.variables.items[solver.y],
+            .size = solver.model.universes.items[source.universe].size,
+            .rows = if (forward) rows.forward else rows.reverse,
+            .reverse = if (forward) rows.reverse else rows.forward,
+        };
+        solver.phase = if (current) .ac4_diff else .ac4_snapshot;
     } else {
+        state.trust_residues = policy == .cached and
+            solver.memory.propagation.arcs[solver.active].generation == state.generation;
         solver.phase = .arc_value;
     }
 }
 
+fn beginSingleton(solver: anytype) void {
+    const witness = solver.memory.assignment[solver.y];
+    if (witness == std.math.maxInt(u32)) {
+        solver.phase = .arc_singleton_find;
+    } else {
+        solver.value = witness;
+        solver.phase = .arc_singleton_prune;
+    }
+}
+
 /// One bounded word examination or value deletion; empty domain words take one tick each.
-pub fn tick(solver: anytype) void {
-    switch (solver.phase) {
+pub inline fn tick(solver: anytype, comptime phase: @import("solver.zig").Phase) void {
+    switch (phase) {
         .init_propagation => {
             const state = &solver.propagation;
             if (state.arc_index < solver.memory.propagation.arcs.len) {
@@ -107,25 +190,94 @@ pub fn tick(solver: anytype) void {
                 state.value_offset += solver.model.universes.items[source.universe].size;
                 state.snapshot_offset += target.words;
                 state.arc_index += 1;
-            } else if (solver.options.propagation == .cached) {
-                solver.cursor = 0;
-                solver.phase = .init_residues;
             } else {
-                prepared(solver);
+                state.ready = true;
+                const binary = solver.model.binaries.items[solver.active / 2];
+                beginArc(solver, binary.relation);
             }
         },
-        .init_residues => {
-            if (solver.cursor < solver.memory.propagation.supports.len) {
-                solver.memory.propagation.supports[solver.cursor] = std.math.maxInt(u32);
-                solver.cursor += 1;
+        .arc_singleton_find => {
+            const target = solver.model.variables.items[solver.y];
+            const bits = solver.memory.domains[target.offset + solver.word];
+            if (bits == 0) {
+                solver.word += 1;
             } else {
-                prepared(solver);
+                solver.value = @intCast(solver.word * 64 + @ctz(bits));
+                solver.memory.assignment[solver.y] = solver.value;
+                solver.word = 0;
+                solver.phase = .arc_singleton_prune;
+            }
+        },
+        .arc_singleton_prune => {
+            const source = solver.model.variables.items[solver.x];
+            const word = solver.word;
+            const word_index = source.offset + word;
+            const old = solver.memory.domains[word_index];
+            solver.word += 1;
+            const next: @import("solver.zig").Phase = if (solver.word == source.words)
+                .next_task
+            else
+                .arc_singleton_prune;
+            if (old == 0) {
+                solver.phase = next;
+                return;
+            }
+            // With exactly one target value, its inverse row is the support mask.
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.reverse else relation.forward;
+            const bits = old & rows[@as(usize, solver.value) * source.words + word];
+            if (bits == old) {
+                solver.phase = next;
+            } else if (solver.change(solver.x, word_index, old, bits)) {
+                solver.schedule(solver.x, next);
+            }
+        },
+        .arc_single_source => {
+            const target = solver.model.variables.items[solver.y];
+            const binary = solver.model.binaries.items[solver.active / 2];
+            const relation = solver.model.relations.items[binary.relation];
+            const rows = if (solver.active % 2 == 0) relation.forward else relation.reverse;
+            const bits = solver.memory.domains[target.offset];
+            solver.propagation.support_checks +%= 1;
+            if (rows[solver.value] & bits != 0) {
+                solver.phase = .next_task;
+            } else {
+                // The only target word was exhausted; the next tick deletes
+                // the unsupported source value through the ordinary path.
+                solver.word = 1;
+                solver.phase = .arc_support;
+            }
+        },
+        .arc_inverse_union => {
+            const state = &solver.propagation;
+            const offset = state.inverse_offset;
+            const old = solver.memory.domains[offset];
+            if (old == 0) {
+                solver.phase = .next_task;
+                return;
+            }
+            const pending = state.inverse_values;
+            const bits = state.inverse_supported | (old & state.inverse_rows[@ctz(pending)]);
+            state.support_checks +%= 1;
+            const remaining = pending & (pending - 1);
+            if (bits == old) {
+                solver.phase = .next_task;
+            } else if (remaining != 0) {
+                state.inverse_values = remaining;
+                state.inverse_supported = bits;
+            } else if (solver.change(solver.x, offset, old, bits)) {
+                solver.schedule(solver.x, .next_task);
             }
         },
         .arc_value => {
             const variable = solver.model.variables.items[solver.x];
             const size = solver.model.universes.items[variable.universe].size;
             if (solver.value >= size) {
+                if (enabled and solver.options.propagation == .cached and !solver.propagation.trust_residues) {
+                    // Every surviving value was checked and has an initialized residue.
+                    solver.memory.propagation.arcs[solver.active].generation = solver.propagation.generation;
+                }
                 solver.phase = .next_task;
                 return;
             }
@@ -146,14 +298,12 @@ pub fn tick(solver: anytype) void {
                 }
                 solver.value = word_start + @as(u32, @ctz(remaining));
             }
-            if (enabled and solver.options.propagation == .cached) {
+            if (enabled and solver.propagation.trust_residues) {
                 const arc = solver.memory.propagation.arcs[solver.active];
                 const support = solver.memory.propagation.supports[arc.offset + solver.value];
                 const target = solver.model.variables.items[solver.y];
-                if (support != std.math.maxInt(u32) and
-                    model.has(solver.memory.domains[target.offset..][0..target.words], support))
-                {
-                    solver.propagation.cache_hits += 1;
+                if (model.has(solver.memory.domains[target.offset..][0..target.words], support)) {
+                    solver.propagation.cache_hits +%= 1;
                     solver.value += 1;
                     return;
                 }
@@ -169,7 +319,7 @@ pub fn tick(solver: anytype) void {
             if (solver.word < target.words) {
                 const allowed = rows[@as(usize, solver.value) * target.words + solver.word];
                 const supports = allowed & solver.memory.domains[target.offset + solver.word];
-                solver.propagation.support_checks += 1;
+                solver.propagation.support_checks +%= 1;
                 if (enabled and supports != 0 and solver.options.propagation == .cached) {
                     const arc = solver.memory.propagation.arcs[solver.active];
                     solver.memory.propagation.supports[arc.offset + solver.value] =
@@ -183,14 +333,16 @@ pub fn tick(solver: anytype) void {
             } else {
                 const source = solver.model.variables.items[solver.x];
                 const word_index = source.offset + solver.value / 64;
-                const bits = solver.memory.domains[word_index] & ~model.mask(solver.value);
+                const old = solver.memory.domains[word_index];
+                const bits = old & ~model.mask(solver.value);
                 solver.value += 1;
-                if (solver.change(solver.x, word_index, bits)) {
+                if (solver.change(solver.x, word_index, old, bits)) {
                     solver.schedule(solver.x, .arc_value);
                 }
             }
         },
         .ac4_snapshot,
+        .ac4_count_value,
         .ac4_count,
         .ac4_diff,
         .ac4_removed,
@@ -198,7 +350,7 @@ pub fn tick(solver: anytype) void {
         .ac4_decrement,
         .ac4_prune,
         => {
-            if (enabled) @import("ac4.zig").tick(solver) else unreachable;
+            if (enabled) @import("ac4.zig").tick(solver, phase) else unreachable;
         },
         else => unreachable,
     }

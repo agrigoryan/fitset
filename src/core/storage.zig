@@ -48,26 +48,53 @@ pub const Restriction = extern struct {
 
 /// Borrowed slices within one caller-owned workspace. No slice owns an allocation.
 pub const Storage = struct {
+    // While running, entries for singleton domains cache their value (maxInt if unknown).
     assignment: []u32,
     domains: []u64,
     cardinalities: []u32,
+    // Selection can skip singleton runs without losing empty domains or tie order.
+    candidates: []u64,
+    mrv_blocks: []@import("selection.zig").MrvBlock,
+    wdeg_blocks: []@import("selection.zig").WdegBlock,
     queue: []u32,
-    queued: []u8,
+    queued: []u64,
+    count_cache: []@import("count.zig").Cache,
+    count_masks: []@import("count.zig").ScopeWord,
     trail: []Trail,
     frames: []Frame,
     restrictions: []Restriction,
     values: []u32,
     constraint_weights: []u32,
+    degrees: []@import("selection.zig").Degree,
     hints: []u32,
     propagation: @import("propagation.zig").Storage,
 
     pub fn layout(workspace: *Layout, model: *const Model, options: Options) !Storage {
+        const blocks = std.math.divCeil(usize, model.variables.items.len, 64) catch unreachable;
         return .{
             .assignment = try workspace.take(u32, model.variables.items.len),
             .domains = try workspace.take(u64, model.domains.items.len),
             .cardinalities = try workspace.take(u32, model.variables.items.len),
-            .queue = try workspace.take(u32, model.tasks()),
-            .queued = try workspace.take(u8, model.tasks()),
+            .candidates = try workspace.take(u64, blocks),
+            .mrv_blocks = try workspace.take(
+                @import("selection.zig").MrvBlock,
+                if (options.variable_order == .mrv and !options.random_ties and blocks > 1)
+                    blocks
+                else
+                    0,
+            ),
+            .wdeg_blocks = try workspace.take(
+                @import("selection.zig").WdegBlock,
+                if (options.variable_order == .dom_wdeg and !options.random_ties and blocks > 1)
+                    blocks
+                else
+                    0,
+            ),
+            // One spare slot distinguishes a full ring from head == tail.
+            .queue = try workspace.take(u32, std.math.add(usize, model.tasks(), 1) catch return error.Overflow),
+            .queued = try workspace.take(u64, std.math.divCeil(usize, model.tasks(), 64) catch unreachable),
+            .count_cache = try workspace.take(@import("count.zig").Cache, model.counts.items.len),
+            .count_masks = try workspace.take(@import("count.zig").ScopeWord, model.count_scope_words),
             .trail = try workspace.take(Trail, options.trail_capacity),
             .frames = try workspace.take(Frame, options.frame_capacity),
             .restrictions = try workspace.take(Restriction, options.restriction_capacity),
@@ -76,6 +103,13 @@ pub const Storage = struct {
                 u32,
                 if (options.variable_order == .dom_wdeg)
                     model.binaries.items.len + model.counts.items.len
+                else
+                    0,
+            ),
+            .degrees = try workspace.take(
+                @import("selection.zig").Degree,
+                if (options.variable_order == .dom_wdeg)
+                    model.variables.items.len
                 else
                     0,
             ),

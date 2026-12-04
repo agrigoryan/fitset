@@ -18,15 +18,23 @@ pub const State = enum(u32) {
 };
 
 pub const Phase = enum {
-    init_cards,
     init_domains,
     clear_queue,
+    seed_weights,
+    seed_empty_queue,
     seed_queue,
     next_task,
+    arc_singleton_find,
+    arc_singleton_prune,
+    arc_single_source,
+    arc_inverse_union,
     arc_value,
     arc_support,
     schedule,
     select,
+    select_mrv_block,
+    select_wdeg_block,
+    select_wdeg_candidate,
     validate_values,
     validate_binary,
     tie_draw,
@@ -41,15 +49,14 @@ pub const Phase = enum {
     restrict_scan,
     restrict_apply,
     count_scan,
-    count_prune_scan,
+    count_dirty,
     count_apply,
     validate_count,
-    init_weights,
     select_degree,
     select_scope,
     init_propagation,
-    init_residues,
     ac4_snapshot,
+    ac4_count_value,
     ac4_count,
     ac4_diff,
     ac4_removed,
@@ -65,24 +72,28 @@ pub const Solver = struct {
     options: storage.Options,
     memory: storage.Storage,
     state: State = .running,
-    phase: Phase = .init_cards,
+    phase: Phase = .init_domains,
     selection: @import("selection.zig").State = .{},
     propagation: @import("propagation.zig").State = .{},
 
     // Count propagation scans classify one variable before pruning its domain.
     count_index: usize = 0,
+    count_mask_word: usize = 0,
+    count_mask_end: usize = 0,
+    count_mask: u64 = 0,
+    count_position_ready: bool = false,
     count_min: u32 = 0,
     count_max: u32 = 0,
     count_inside: bool = false,
     count_outside: bool = false,
     count_mode: u32 = 0,
-    clear_next: Phase = .seed_queue,
 
     // MRV selection and weighted rejection sampling remain resumable across steps.
     best_variable: u32 = 0,
     best_card: u32 = std.math.maxInt(u32),
     tie_count: u32 = 0,
     weight_sum: u64 = 0,
+    draw_value_weight: u32 = 1,
     random_value: u64 = 0,
 
     restriction_len: usize = 0,
@@ -102,7 +113,7 @@ pub const Solver = struct {
     variable: u32 = 0,
     word: usize = 0,
     qhead: usize = 0,
-    qlen: usize = 0,
+    qtail: usize = 0,
     active: u32 = 0,
     x: u32 = 0,
     y: u32 = 0,
@@ -114,6 +125,7 @@ pub const Solver = struct {
     trail_peak: usize = 0,
     all_assigned: bool = true,
     domains_ready: bool = false,
+    root_all_supported: bool = true,
 
     /// Exact workspace size, including the solver header and all fixed capacities.
     pub fn size(compiled: *const model.Model, options: storage.Options) !usize {
@@ -146,18 +158,33 @@ pub const Solver = struct {
     /// Runs at most quantum bounded primitives and returns the number consumed.
     /// Terminal states and a zero quantum are no-ops.
     pub fn step(self: *Solver, quantum: u64) u64 {
+        const limit = if (self.options.work_limit == 0)
+            std.math.maxInt(u64)
+        else
+            self.options.work_limit;
+        const budget = @min(quantum, limit -| self.work);
         var used: u64 = 0;
-        while (used < quantum and self.state == .running) {
-            if (self.work == std.math.maxInt(u64) or
-                (self.options.work_limit != 0 and self.work >= self.options.work_limit))
-            {
-                self.state = .limit_reached;
-                self.limit_reason = 1;
-                break;
+        if (@import("builtin").target.cpu.arch == .wasm32) {
+            // Keep the hot work counter in an i32 local. Wide public budgets
+            // are consumed in chunks without changing what constitutes a tick.
+            while (used < budget and self.state == .running) {
+                const chunk: u32 = @intCast(@min(budget - used, std.math.maxInt(u32)));
+                var left = chunk;
+                while (left != 0 and self.state == .running) : (left -= 1) {
+                    self.tick();
+                }
+                used += chunk - left;
             }
-            self.tick();
-            self.work += 1;
-            used += 1;
+        } else {
+            while (used < budget and self.state == .running) : (used += 1) {
+                self.tick();
+            }
+        }
+        self.work += used;
+        // Report the limit only if another tick was requested and the solver is still running.
+        if (used < quantum and self.state == .running) {
+            self.state = .limit_reached;
+            self.limit_reason = 1;
         }
         return used;
     }
@@ -179,26 +206,80 @@ pub const Solver = struct {
     }
 
     fn enqueue(self: *Solver, task: u32) void {
-        if (self.memory.queued[task] != 0) return;
-        std.debug.assert(self.qlen < self.memory.queue.len);
-        self.memory.queue[(self.qhead + self.qlen) % self.memory.queue.len] = task;
-        self.qlen += 1;
-        self.memory.queued[task] = 1;
+        const flags = &self.memory.queued[task / 64];
+        const bit = model.mask(task);
+        if (flags.* & bit != 0) return;
+        const tail = self.qtail;
+        const next = tail + 1;
+        self.qtail = if (next == self.memory.queue.len) 0 else next;
+        std.debug.assert(self.qtail != self.qhead);
+        self.memory.queue[tail] = task;
+        flags.* |= bit;
+    }
+
+    inline fn dequeue(self: *Solver) u32 {
+        const task = self.memory.queue[self.qhead];
+        const next = self.qhead + 1;
+        self.qhead = if (next == self.memory.queue.len) 0 else next;
+        self.memory.queued[task / 64] &= ~model.mask(task);
+        return task;
     }
 
     /// Internal propagator hook: schedule incidence entries one per subsequent tick.
     pub fn schedule(self: *Solver, variable: u32, resume_phase: Phase) void {
+        const safe_above = self.model.variables.items[variable].safe_above;
+        if (!self.selection.invalidate_neighbors and self.memory.cardinalities[variable] > safe_above) {
+            // No affected arc can prune and there are no count tasks to visit.
+            self.phase = resume_phase;
+            return;
+        }
+        const start = self.model.offsets[variable];
+        const end = self.model.offsets[variable + 1];
+        if (start == end) {
+            self.phase = resume_phase;
+            return;
+        }
         self.resume_phase = resume_phase;
-        self.cursor = self.model.offsets[variable];
-        self.schedule_end = self.model.offsets[variable + 1];
+        self.cursor = start;
+        self.schedule_end = end;
         self.phase = .schedule;
     }
 
-    /// Internal pruning hook: bits must be a subset of the current domain word.
+    /// Keep cardinality and selection state in sync after a monotone word change.
+    pub fn updateCardinality(self: *Solver, variable: u32, word_index: usize, old: u64, bits: u64, comptime restoring: bool) u32 {
+        const card = &self.memory.cardinalities[variable];
+        const previous = card.*;
+        const delta = @popCount(old ^ bits);
+        const cardinality = if (restoring) previous + delta else previous - delta;
+        card.* = cardinality;
+        if (delta != 0) {
+            if (self.memory.mrv_blocks.len != 0) {
+                self.memory.mrv_blocks[variable / 64].update(variable, previous, cardinality);
+            }
+            if (self.memory.wdeg_blocks.len != 0) {
+                const block = &self.memory.wdeg_blocks[variable / 64];
+                if (cardinality != 1) {
+                    // A shrinking candidate may now beat the previous block winner;
+                    // zero could also indicate an empty domain that must be detected.
+                    block.generation = 0;
+                } else if (block.variable == variable) {
+                    block.invalidateWinner();
+                }
+            }
+        }
+        if ((previous == 1) != (cardinality == 1)) {
+            self.memory.candidates[variable / 64] ^= model.mask(variable);
+            if (cardinality == 1) {
+                const offset = self.model.variables.items[variable].offset;
+                self.memory.assignment[variable] = if (bits == 0) std.math.maxInt(u32) else @intCast((word_index - offset) * 64 + @ctz(bits));
+            }
+        }
+        return cardinality;
+    }
+
+    /// Internal pruning hook: bits must be a strict subset of the loaded word.
     /// Reserves undo capacity before mutation; false means search changed state/phase.
-    pub fn change(self: *Solver, variable: u32, word_index: usize, bits: u64) bool {
-        const old = self.memory.domains[word_index];
-        if (old == bits) return true;
+    pub fn change(self: *Solver, variable: u32, word_index: usize, old: u64, bits: u64) bool {
         if (self.frame_len > 0 and self.options.mode == .complete) {
             if (self.trail_len == self.memory.trail.len) {
                 self.state = .resource_limit;
@@ -214,8 +295,10 @@ pub const Solver = struct {
             self.trail_peak = @max(self.trail_peak, self.trail_len);
         }
         self.memory.domains[word_index] = bits;
-        self.memory.cardinalities[variable] -= @popCount(old) - @popCount(bits);
-        if (self.memory.cardinalities[variable] == 0) {
+        const cardinality = self.updateCardinality(variable, word_index, old, bits, false);
+        self.selection.became_singleton = cardinality == 1;
+        self.selection.invalidate_neighbors = self.memory.degrees.len != 0 and self.selection.became_singleton;
+        if (cardinality == 0) {
             self.contradiction();
             return false;
         }
@@ -230,10 +313,15 @@ pub const Solver = struct {
             return;
         }
         self.failures += 1;
-        // Undo and greedy reinitialization expand domains. Cached residues revalidate themselves;
-        // AC-4 lazily rebuilds counters before an affected arc is next propagated.
-        // Each increment consumes work, so the u64 work ceiling also bounds this generation.
-        if (self.options.propagation == .ac4) self.propagation.generation += 1;
+        // Domain expansion invalidates supports and may make settled count domains mixed again.
+        // Each increment consumes work, so the u64 work ceiling bounds the generation.
+        if (self.options.propagation != .ac3 or self.memory.count_cache.len != 0) {
+            self.propagation.generation += 1;
+        }
+        // Undo invalidates cached degrees; stop caching instead of wrapping the compact epoch.
+        if (self.memory.degrees.len != 0 or self.memory.count_cache.len != 0) {
+            self.selection.generation = @min(self.selection.generation + 1, @import("selection.zig").disabled_generation);
+        }
         if (self.options.mode == .greedy) {
             if (self.restarts == self.options.restarts) {
                 self.state = if (self.options.restarts == 0) .attempt_failed else .limit_reached;
@@ -246,36 +334,44 @@ pub const Solver = struct {
             self.cursor = 0;
             self.variable = 0;
             self.domains_ready = false;
-            self.clear_next = .seed_queue;
-            self.phase = .init_cards;
+            self.root_all_supported = true;
+            self.phase = .init_domains;
             return;
         }
-        self.cursor = 0;
-        self.clear_next = .restore;
         self.phase = .clear_queue;
     }
 
-    fn tick(self: *Solver) void {
+    inline fn tick(self: *Solver) void {
         const compiled = self.model;
         switch (self.phase) {
+            inline .arc_singleton_find,
+            .arc_singleton_prune,
+            .arc_single_source,
+            .arc_inverse_union,
             .arc_value,
             .arc_support,
             .init_propagation,
-            .init_residues,
             .ac4_snapshot,
+            .ac4_count_value,
             .ac4_count,
             .ac4_diff,
             .ac4_removed,
             .ac4_reverse,
             .ac4_decrement,
             .ac4_prune,
-            => @import("propagation.zig").tick(self),
-            .select, .select_degree, .select_scope, .init_weights => {
-                @import("selection.zig").tick(self);
+            => |phase| @import("propagation.zig").tick(self, phase),
+            inline .select,
+            .select_mrv_block,
+            .select_wdeg_block,
+            .select_wdeg_candidate,
+            .select_degree,
+            .select_scope,
+            => |phase| {
+                @import("selection.zig").tick(self, phase);
             },
-            .count_scan, .count_prune_scan, .count_apply => {
+            inline .count_scan, .count_dirty, .count_apply => |phase| {
                 if (@import("config").count) {
-                    @import("count.zig").tick(self);
+                    @import("count.zig").tick(self, phase);
                 } else {
                     unreachable;
                 }
@@ -287,7 +383,7 @@ pub const Solver = struct {
                     self.state = .solved;
                 }
             },
-            .tie_draw,
+            inline .tie_draw,
             .value_sum,
             .random_high,
             .random_low,
@@ -295,95 +391,136 @@ pub const Solver = struct {
             .decision,
             .apply_decision,
             .restore,
-            => @import("search.zig").tick(self),
-            .restrict_start, .restrict_scan, .restrict_apply => @import("reset.zig").tick(self),
-            .init_cards => {
-                if (self.cursor < compiled.variables.items.len) {
-                    self.memory.cardinalities[self.cursor] = 0;
-                    self.cursor += 1;
-                } else {
-                    self.cursor = 0;
-                    self.variable = 0;
-                    self.phase = .init_domains;
-                }
+            => |phase| @import("search.zig").tick(self, phase),
+            inline .restrict_start, .restrict_scan, .restrict_apply => |phase| {
+                @import("reset.zig").tick(self, phase);
             },
             .init_domains => {
                 if (self.cursor < compiled.domains.items.len) {
                     const variable = compiled.variables.items[self.variable];
-                    if (self.cursor == variable.offset + variable.words) {
-                        self.variable += 1;
-                        return;
-                    }
                     const bits = compiled.domains.items[self.cursor];
                     self.memory.domains[self.cursor] = bits;
-                    self.memory.cardinalities[self.variable] += @popCount(bits);
+                    const first = self.cursor == variable.offset;
+                    const previous = if (first) 0 else self.memory.cardinalities[self.variable];
+                    const cardinality = previous + @popCount(bits);
+                    self.memory.cardinalities[self.variable] = cardinality;
+                    if (previous == 0 and cardinality == 1) {
+                        self.memory.assignment[self.variable] = @intCast((self.cursor - variable.offset) * 64 + @ctz(bits));
+                    }
                     self.cursor += 1;
+                    if (first and self.variable % 64 == 0) {
+                        const block = self.variable / 64;
+                        self.memory.candidates[block] = std.math.maxInt(u64);
+                        if (self.memory.mrv_blocks.len != 0) self.memory.mrv_blocks[block] = .{};
+                        if (self.memory.wdeg_blocks.len != 0) self.memory.wdeg_blocks[block] = .{};
+                    }
+                    if (self.cursor == variable.offset + variable.words) {
+                        self.root_all_supported = self.root_all_supported and cardinality > variable.safe_above;
+                        if (self.memory.degrees.len != 0) self.memory.degrees[self.variable] = .{};
+                        if (self.memory.mrv_blocks.len != 0) {
+                            self.memory.mrv_blocks[self.variable / 64].consider(self.variable, cardinality);
+                        }
+                        if (cardinality == 1) {
+                            self.memory.candidates[self.variable / 64] ^= model.mask(self.variable);
+                        }
+                        self.variable += 1;
+                    }
                 } else {
                     self.cursor = 0;
                     self.phase = .restrict_start;
-                    if (self.memory.constraint_weights.len > 0 and !self.selection.weights_ready) {
-                        self.phase = .init_weights;
-                    }
-                    if (self.options.propagation != .ac3 and !self.propagation.ready) {
-                        self.phase = .init_propagation;
-                    }
                 }
             },
             .clear_queue => {
-                if (self.cursor < self.memory.queued.len) {
-                    self.memory.queued[self.cursor] = 0;
-                    self.cursor += 1;
-                } else {
+                if (self.qhead == self.qtail) {
                     self.qhead = 0;
-                    self.qlen = 0;
+                    self.qtail = 0;
                     self.cursor = 0;
-                    self.phase = self.clear_next;
+                    self.phase = .restore;
+                } else {
+                    _ = self.dequeue();
                 }
             },
-            .seed_queue => {
-                if (self.cursor < compiled.tasks()) {
-                    self.enqueue(@intCast(self.cursor));
+            .seed_weights => {
+                if (self.cursor < self.memory.constraint_weights.len) {
+                    self.memory.constraint_weights[self.cursor] = 1;
+                    self.cursor += 1;
+                } else {
+                    self.selection.weights_ready = true;
+                    self.cursor = 0;
+                    self.phase = .seed_empty_queue;
+                }
+            },
+            .seed_empty_queue => {
+                if (self.cursor < self.memory.queued.len) {
+                    self.memory.queued[self.cursor] = 0;
                     self.cursor += 1;
                 } else {
                     self.phase = .next_task;
                 }
             },
+            .seed_queue => {
+                // The FIFO has exactly one spare slot beyond the task count.
+                if (self.cursor < self.memory.queue.len - 1) {
+                    const task: u32 = @intCast(self.cursor);
+                    const pair = task / 2;
+                    self.cursor += 1;
+                    if (task % 64 == 0) self.memory.queued[task / 64] = 0;
+                    if (!@import("config").count or pair < compiled.binaries.items.len) {
+                        if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready and task % 2 == 0) {
+                            self.memory.constraint_weights[pair] = 1;
+                        }
+                        const binary = compiled.binaries.items[pair];
+                        const target = if (task % 2 == 0) binary.y else binary.x;
+                        const relation = compiled.relations.items[binary.relation];
+                        const excluded = @import("propagation.zig").excludedBound(relation, task);
+                        if (self.memory.cardinalities[target] > excluded) return;
+                    } else {
+                        self.memory.count_cache[task - compiled.binaries.items.len * 2] = .{};
+                        if (self.memory.constraint_weights.len != 0 and !self.selection.weights_ready) {
+                            self.memory.constraint_weights[task - compiled.binaries.items.len] = 1;
+                        }
+                    }
+                    // Root seeding overwrites every flag, regardless of prior runs.
+                    self.memory.queue[self.qtail] = task;
+                    self.memory.queued[task / 64] |= model.mask(task);
+                    self.qtail += 1;
+                } else {
+                    self.selection.weights_ready = true;
+                    self.phase = .next_task;
+                }
+            },
             .next_task => {
-                if (self.qlen == 0) {
+                if (self.qhead == self.qtail) {
                     self.cursor = 0;
                     self.all_assigned = true;
                     self.best_card = std.math.maxInt(u32);
                     self.tie_count = 0;
-                    self.phase = .select;
+                    self.phase = if (self.memory.wdeg_blocks.len != 0) .select_wdeg_block else .select;
                     return;
                 }
-                self.active = self.memory.queue[self.qhead];
-                self.qhead = (self.qhead + 1) % self.memory.queue.len;
-                self.qlen -= 1;
-                self.memory.queued[self.active] = 0;
-                if (self.active >= compiled.binaries.items.len * 2) {
-                    self.count_index = 0;
-                    self.count_min = 0;
-                    self.count_max = 0;
-                    self.word = 0;
-                    self.count_inside = false;
-                    self.count_outside = false;
-                    self.phase = .count_scan;
+                self.active = self.dequeue();
+                const pair = self.active / 2;
+                if (@import("config").count and pair >= compiled.binaries.items.len) {
+                    @import("count.zig").begin(self, self.active - compiled.binaries.items.len * 2);
                     return;
                 }
 
-                const binary = compiled.binaries.items[self.active / 2];
+                const binary = compiled.binaries.items[pair];
                 self.x = if (self.active % 2 == 0) binary.x else binary.y;
                 self.y = if (self.active % 2 == 0) binary.y else binary.x;
-                @import("propagation.zig").beginArc(self);
+                @import("propagation.zig").beginArc(self, binary.relation);
             },
             .schedule => {
-                if (self.cursor < self.schedule_end) {
-                    self.enqueue(compiled.incidence[self.cursor]);
-                    self.cursor += 1;
-                } else {
-                    self.phase = self.resume_phase;
+                const incidence = self.cursor;
+                const task = compiled.incidence[incidence];
+                self.cursor += 1;
+                if (self.cursor == self.schedule_end) self.phase = self.resume_phase;
+                if (@import("config").count and task / 2 >= compiled.binaries.items.len) {
+                    if (!@import("count.zig").markDirty(self, task, compiled.count_positions[incidence])) return;
+                } else if (self.selection.invalidate_neighbors) {
+                    @import("selection.zig").updateNeighbor(self, task);
                 }
+                self.enqueue(task);
             },
             .validate_values => {
                 if (self.variable == compiled.variables.items.len) {
@@ -413,7 +550,7 @@ pub const Solver = struct {
                 const relation = compiled.relations.items[binary.relation];
                 const x = self.memory.assignment[binary.x];
                 const y = self.memory.assignment[binary.y];
-                const row_words = model.words(compiled.universes.items[relation.y].size);
+                const row_words = compiled.variables.items[binary.y].words;
                 if (relation.forward[@as(usize, x) * row_words + y / 64] & model.mask(y) == 0) {
                     self.state = .internal_error;
                 }

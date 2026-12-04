@@ -10,12 +10,17 @@ pub const Error = error{
 
 pub const Universe = struct {
     size: u32,
+    // Positive when one weight describes the whole universe; zero for mixed weights.
+    uniform_weight: u32,
     weights: []u32,
 };
 
 /// A variable's domain occupies [offset, offset + words) in Model.domains.
 pub const Variable = struct {
     universe: u32,
+    // Above this cardinality every incident binary arc has guaranteed support.
+    // A count incident uses maxInt(u32), since it cannot be skipped by this proof.
+    safe_above: u32 = 0,
     offset: usize,
     words: usize,
 };
@@ -26,6 +31,9 @@ pub const Relation = struct {
     y: u32,
     forward: []u64,
     reverse: []u64,
+    // In each direction, the largest number of target values that any row excludes.
+    forward_excluded: u32,
+    reverse_excluded: u32,
 };
 
 pub const Binary = struct {
@@ -38,6 +46,8 @@ pub const Binary = struct {
 pub const Count = struct {
     scope: []u32,
     members: []u64,
+    cache_offset: usize,
+    cache_words: usize,
     universe: u32,
     lo: u32,
     hi: u32,
@@ -49,6 +59,15 @@ pub fn words(size: u32) usize {
 
 pub fn mask(value: u32) u64 {
     return @as(u64, 1) << @as(u6, @truncate(value));
+}
+
+/// Find the next present value in this word, or the next word's start clamped to size.
+pub inline fn nextInWord(bits: u64, value: u32, size: u32) u32 {
+    const offset: u6 = @truncate(value);
+    const word_start = value - offset;
+    const remaining = bits & (@as(u64, std.math.maxInt(u64)) << offset);
+    // Widen before advancing the final word of a u32-sized universe.
+    return @intCast(@min(@as(u64, word_start) + @ctz(remaining), size));
 }
 
 /// The caller must provide a bitset large enough to contain value.
@@ -66,8 +85,10 @@ pub const Model = struct {
     relations: std.ArrayList(Relation) = .empty,
     binaries: std.ArrayList(Binary) = .empty,
     counts: std.ArrayList(Count) = .empty,
+    count_scope_words: usize = 0,
     offsets: []usize = &.{},
     incidence: []u32 = &.{},
+    count_positions: []u32 = &.{},
 
     pub fn init(allocator: Allocator) Model {
         return .{ .allocator = allocator };
@@ -92,6 +113,7 @@ pub const Model = struct {
         self.counts.deinit(allocator);
         allocator.free(self.offsets);
         allocator.free(self.incidence);
+        allocator.free(self.count_positions);
         self.* = undefined;
     }
 
@@ -112,6 +134,7 @@ pub const Model = struct {
         }
         try addBytes(&total, self.offsets.len, @sizeOf(usize));
         try addBytes(&total, self.incidence.len, 4);
+        try addBytes(&total, self.count_positions.len, 4);
         for (self.universes.items) |universe| try addBytes(&total, universe.weights.len, 4);
         for (self.relations.items) |relation| {
             try addBytes(&total, relation.forward.len, 8);
@@ -146,10 +169,13 @@ pub const Model = struct {
         {
             return error.InvalidArgument;
         }
+        var uniform_weight: u32 = 1;
         if (weights) |values| {
             if (values.len != size) return error.InvalidArgument;
+            uniform_weight = values[0];
             for (values) |weight| {
                 if (weight == 0) return error.InvalidArgument;
+                if (weight != uniform_weight) uniform_weight = 0;
             }
         }
 
@@ -160,7 +186,11 @@ pub const Model = struct {
         } else {
             @memset(owned_weights, 1);
         }
-        try self.universes.append(self.allocator, .{ .size = size, .weights = owned_weights });
+        try self.universes.append(self.allocator, .{
+            .size = size,
+            .uniform_weight = uniform_weight,
+            .weights = owned_weights,
+        });
         return @intCast(self.universes.items.len - 1);
     }
 
@@ -231,8 +261,23 @@ pub const Model = struct {
             .y = y,
             .forward = forward,
             .reverse = reverse,
+            .forward_excluded = maxExcluded(forward, y_size),
+            .reverse_excluded = maxExcluded(reverse, x_size),
         });
         return @intCast(self.relations.items.len - 1);
+    }
+
+    fn maxExcluded(rows: []const u64, size: u32) u32 {
+        var minimum = size;
+        const stride = words(size);
+        var index: usize = 0;
+        while (index < rows.len) : (index += stride) {
+            var allowed: u32 = 0;
+            for (rows[index..][0..stride]) |bits| allowed += @popCount(bits);
+            minimum = @min(minimum, allowed);
+            if (minimum == 0) break;
+        }
+        return size - minimum;
     }
 
     /// Constrains variable IDs x/y using a relation with matching endpoint universes.
@@ -291,13 +336,18 @@ pub const Model = struct {
         errdefer self.allocator.free(bits);
         @memset(bits, 0);
         for (members) |value| bits[value / 64] |= mask(value);
+        const scope_words = std.math.divCeil(usize, scope.len, 64) catch return error.Overflow;
+        const total_words = std.math.add(usize, self.count_scope_words, scope_words) catch return error.Overflow;
         try self.counts.append(self.allocator, .{
             .scope = variables,
             .members = bits,
+            .cache_offset = self.count_scope_words,
+            .cache_words = scope_words,
             .universe = universe,
             .lo = lo,
             .hi = hi,
         });
+        self.count_scope_words = total_words;
     }
 
     /// Returns an independently owned snapshot; release it with deinit.
@@ -324,6 +374,8 @@ pub const Model = struct {
                 .y = relation.y,
                 .forward = forward,
                 .reverse = reverse,
+                .forward_excluded = relation.forward_excluded,
+                .reverse_excluded = relation.reverse_excluded,
             });
         }
         try compiled.binaries.appendSlice(allocator, self.binaries.items);
@@ -335,11 +387,14 @@ pub const Model = struct {
             try compiled.counts.append(allocator, .{
                 .scope = scope,
                 .members = members,
+                .cache_offset = count.cache_offset,
+                .cache_words = count.cache_words,
                 .universe = count.universe,
                 .lo = count.lo,
                 .hi = count.hi,
             });
         }
+        compiled.count_scope_words = self.count_scope_words;
 
         // Normalize self constraints to the diagonal before ordinary arc revision.
         for (compiled.binaries.items) |binary| {
@@ -377,10 +432,19 @@ pub const Model = struct {
             ) catch return error.Overflow;
         }
         self.incidence = try self.allocator.alloc(u32, self.offsets[self.offsets.len - 1]);
+        if (self.count_scope_words != 0) {
+            self.count_positions = try self.allocator.alloc(u32, self.incidence.len);
+        }
         const cursor = try self.allocator.dupe(usize, self.offsets);
         defer self.allocator.free(cursor);
 
+        for (self.variables.items) |*variable| variable.safe_above = 0;
         for (self.binaries.items, 0..) |binary, index| {
+            const relation = self.relations.items[binary.relation];
+            const x = &self.variables.items[binary.x];
+            const y = &self.variables.items[binary.y];
+            x.safe_above = @max(x.safe_above, relation.reverse_excluded);
+            y.safe_above = @max(y.safe_above, relation.forward_excluded);
             // X <- Y loses support when Y shrinks; the reverse arc depends on X.
             // A self constraint still needs both directions at its single endpoint.
             self.incidence[cursor[binary.y]] = @intCast(index * 2);
@@ -389,8 +453,10 @@ pub const Model = struct {
             cursor[binary.x] += 1;
         }
         for (self.counts.items, 0..) |count, index| {
-            for (count.scope) |variable| {
+            for (count.scope, 0..) |variable, position| {
+                self.variables.items[variable].safe_above = std.math.maxInt(u32);
                 self.incidence[cursor[variable]] = @intCast(self.binaries.items.len * 2 + index);
+                self.count_positions[cursor[variable]] = @intCast(position);
                 cursor[variable] += 1;
             }
         }

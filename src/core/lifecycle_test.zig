@@ -47,6 +47,133 @@ test "reset pins, unpinning, cancellation, transactional failure and capacity" {
     try std.testing.expectEqual(State.solved, solver.state);
 }
 
+test "step reports work exhaustion only when another tick is requested" {
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(1, null);
+    _ = try builder.addVariable(0, null);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+
+    const options = Options{ .work_limit = 2 };
+    const buffer = try std.testing.allocator.alignedAlloc(
+        u8,
+        .@"16",
+        try Solver.size(&compiled, options),
+    );
+    defer std.testing.allocator.free(buffer);
+    const solver = try Solver.init(buffer, &compiled, options);
+    try std.testing.expectEqual(@as(u64, 2), solver.step(2));
+    try std.testing.expectEqual(State.running, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.step(0));
+    try std.testing.expectEqual(State.running, solver.state);
+    try std.testing.expectEqual(@as(u64, 0), solver.step(1));
+    try std.testing.expectEqual(State.limit_reached, solver.state);
+    try std.testing.expectEqual(@as(u64, 2), solver.work);
+
+    try solver.reset(&.{}, 42);
+    solver.options.work_limit = 0;
+    solver.work = std.math.maxInt(u64) - 1;
+    try std.testing.expectEqual(@as(u64, 1), solver.step(2));
+    try std.testing.expectEqual(State.limit_reached, solver.state);
+    try std.testing.expectEqual(std.math.maxInt(u64), solver.work);
+
+    try solver.reset(&.{}, 42);
+    const required = solver.step(1000);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try solver.reset(&.{}, 42);
+    solver.options.work_limit = required;
+    try std.testing.expectEqual(required, solver.step(required + 1));
+    try std.testing.expectEqual(State.solved, solver.state);
+}
+
+test "overlapping quotas resume and reset with a dirty bit in the final scope word" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    var scope: [130]u32 = undefined;
+    var reverse: [130]u32 = undefined;
+    for (&scope, &reverse, 0..) |*member, *other, index| {
+        _ = try builder.addVariable(0, null);
+        member.* = @intCast(scope.len - index - 1);
+        other.* = @intCast(index);
+    }
+    try builder.addCount(0, &scope, &.{1}, 1, 1);
+    try builder.addCount(0, &reverse, &.{1}, 0, 1);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{.{ .variable = 0, .value = 1 }});
+
+    while (solver.state == .running and solver.phase != .count_dirty) _ = solver.step(1);
+    try std.testing.expectEqual(.count_dirty, solver.phase);
+    try std.testing.expectEqual(@as(usize, 2), solver.count_mask_word);
+    try std.testing.expectEqual(@as(usize, 3), solver.count_mask_end);
+    solver.cancel();
+    try solver.reset(&.{}, 42);
+    while (solver.state == .running and solver.phase != .count_apply) _ = solver.step(1);
+    try std.testing.expectEqual(.count_apply, solver.phase);
+    _ = solver.step(2);
+    solver.cancel();
+
+    var reference_work: ?u64 = null;
+    for ([_]u64{ 1, 13, 4096 }) |quantum| {
+        try solver.reset(&.{}, 42);
+        while (solver.state == .running) _ = solver.step(quantum);
+        try std.testing.expectEqual(State.solved, solver.state);
+        try std.testing.expectEqual(@as(u64, 1), solver.decisions);
+        try std.testing.expectEqual(@as(u32, 1), solver.memory.assignment[0]);
+        for (solver.memory.assignment[1..]) |value| try std.testing.expectEqual(@as(u32, 0), value);
+        if (reference_work) |work| try std.testing.expectEqual(work, solver.work);
+        reference_work = solver.work;
+    }
+}
+
+test "backtrack invalidates a settled quota before revisiting its restored scope" {
+    if (!@import("config").count) return error.SkipZigTest;
+    var builder = Model.init(std.testing.allocator);
+    defer builder.deinit();
+    _ = try builder.addUniverse(2, null);
+    for (0..3) |_| _ = try builder.addVariable(0, null);
+    const xz = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 } });
+    const yz = try builder.addRelation(0, 0, &.{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 1 } });
+    try builder.addBinary(0, 2, xz);
+    try builder.addBinary(1, 2, yz);
+    try builder.addCount(0, &.{ 0, 1 }, &.{1}, 1, 1);
+    var compiled = try builder.compile();
+    defer compiled.deinit();
+    const options = Options{ .value_hints = true };
+    const bytes = try std.testing.allocator.alignedAlloc(u8, .@"16", try Solver.size(&compiled, options));
+    defer std.testing.allocator.free(bytes);
+    const solver = try Solver.init(bytes, &compiled, options);
+    try solver.setHints(&.{ .{ .variable = 0, .value = 0 }, .{ .variable = 1, .value = 1 } });
+    var before_undo = false;
+    while (solver.state == .running) {
+        _ = solver.step(1);
+        if (solver.domains_ready and solver.propagation.generation == 1 and
+            solver.phase != .seed_queue and solver.memory.count_cache[0].generation == 1 and
+            solver.memory.count_cache[0].min == solver.memory.count_cache[0].max)
+        {
+            before_undo = true;
+        }
+    }
+    try std.testing.expect(before_undo);
+    try std.testing.expect(solver.propagation.generation > 1);
+    try std.testing.expectEqual(solver.propagation.generation, solver.memory.count_cache[0].generation);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.count_cache[0].min);
+    try std.testing.expectEqual(@as(u32, 1), solver.memory.count_cache[0].max);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
+    try solver.reset(&.{}, 42);
+    while (solver.state == .running) _ = solver.step(7);
+    try std.testing.expectEqual(State.solved, solver.state);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 0 }, solver.memory.assignment[0..2]);
+}
+
 test "count fixed point does not requeue unchanged singleton domains" {
     if (!@import("config").count) return error.SkipZigTest;
     var builder = Model.init(std.testing.allocator);
@@ -146,6 +273,17 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                         cardinality += @popCount(word);
                     }
                     try std.testing.expectEqual(cardinality, solver.memory.cardinalities[index]);
+                    try std.testing.expectEqual(
+                        cardinality != 1,
+                        @import("model.zig").has(solver.memory.candidates, @intCast(index)),
+                    );
+                    if (cardinality == 1) {
+                        const witness = solver.memory.assignment[index];
+                        if (witness != std.math.maxInt(u32)) {
+                            const domain = solver.memory.domains[variable.offset..][0..variable.words];
+                            try std.testing.expect(@import("model.zig").has(domain, witness));
+                        }
+                    }
                     if (universe_size % 64 != 0) {
                         const last_index = variable.offset + variable.words - 1;
                         const last_word = solver.memory.domains[last_index];
@@ -154,20 +292,25 @@ test "word boundaries, shared model, canaries and every-unit invariants" {
                     }
                 }
             }
-            if (solver.domains_ready and solver.phase != .clear_queue) {
+            if (solver.domains_ready and solver.phase != .seed_queue and
+                solver.phase != .seed_empty_queue and solver.phase != .seed_weights)
+            {
+                const capacity = solver.memory.queue.len;
+                try std.testing.expect(solver.qhead < capacity);
+                try std.testing.expect(solver.qtail < capacity);
+                const length = (solver.qtail + capacity - solver.qhead) % capacity;
                 var queued: usize = 0;
-                for (solver.memory.queued, 0..) |flag, task| {
+                for (0..compiled.tasks()) |task| {
+                    const flag = @import("model.zig").has(solver.memory.queued, @intCast(task));
                     var occurrences: usize = 0;
-                    for (0..solver.qlen) |index| {
-                        const queued_task = solver.memory.queue[
-                            (solver.qhead + index) % solver.memory.queue.len
-                        ];
+                    for (0..length) |index| {
+                        const queued_task = solver.memory.queue[(solver.qhead + index) % capacity];
                         if (queued_task == task) occurrences += 1;
                     }
-                    try std.testing.expectEqual(@as(usize, flag), occurrences);
-                    queued += flag;
+                    try std.testing.expectEqual(@as(usize, @intFromBool(flag)), occurrences);
+                    queued += @intFromBool(flag);
                 }
-                try std.testing.expectEqual(solver.qlen, queued);
+                try std.testing.expectEqual(length, queued);
             }
             try std.testing.expect(solver.work < 100000);
         }
